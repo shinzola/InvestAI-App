@@ -24,6 +24,20 @@ docker compose up --build
 | Swagger UI | http://localhost:8080/swagger-ui.html |
 | Health | http://localhost:8080/actuator/health |
 
+### Em um servidor (VPS)
+
+Crie um `.env` na raiz antes de subir. Sem ele, o backend usa o `JWT_SECRET` de exemplo, que é público:
+qualquer pessoa conseguiria forjar um login.
+
+```bash
+echo "JWT_SECRET=$(openssl rand -hex 32)" >> .env
+docker compose up -d --build
+```
+
+- No firewall, abra só a porta do site (5173). Postgres, Redis e a API (8080) não precisam ficar públicos.
+- Site e API saem do mesmo endereço, então não é preciso configurar CORS. `ALLOWED_ORIGINS` só é
+  necessário quando o navegador acessa a API por outro endereço ou quando há HTTPS na frente do nginx.
+
 ### Desenvolvimento local
 
 ```bash
