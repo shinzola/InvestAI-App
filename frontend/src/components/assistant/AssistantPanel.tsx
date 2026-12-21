@@ -12,6 +12,7 @@ const SUGGESTIONS = [
   'Gastei 45,90 no mercado hoje',
   'Recebi 3.200 de salário',
   'Planeje 120 de internet para 10/12',
+  'Como posso economizar este mês?',
   'Quanto sobrou para aportar?',
   'Aportar 300 na reserva de emergência',
 ];
@@ -27,6 +28,7 @@ const TOOL_LABELS: Record<string, string> = {
   list_accounts: 'Contas',
   list_planning: 'Planejamento',
   list_goals: 'Metas',
+  savings_tips: 'Dicas de economia',
 };
 
 const HISTORY = ['chat-history'];

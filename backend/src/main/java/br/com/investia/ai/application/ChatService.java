@@ -38,7 +38,7 @@ public class ChatService {
     private static final Set<String> TOOLS = Set.of(
             "create_income", "create_expense", "create_planned_expense",
             "mark_planned_paid", "create_goal", "contribute_goal",
-            "summary", "list_accounts", "list_planning");
+            "summary", "list_accounts", "list_planning", "savings_tips");
 
     private static final int MAX_STEPS = 6;
     private static final int HISTORY_WINDOW = 16;
@@ -209,6 +209,8 @@ public class ChatService {
                   em vez de chutar. Nunca invente valores, datas ou saldos.
                 - Para perguntas sobre a situação financeira, use o retrato abaixo e/ou a
                   ferramenta summary. Pode comparar, opinar e sugerir próximos passos.
+                - Quando ele quiser economizar, cortar gastos ou reduzir fatura, chame savings_tips e
+                  use só os valores devolvidos, deixando claro que são estimativas.
                 - Se o usuário só conversar, converse: responda à altura, sem empurrar ação.
                 - Seja conciso: no máximo 4 frases, salvo quando ele pedir detalhe.
 
@@ -288,6 +290,9 @@ public class ChatService {
                 args.put("targetDate", date);
             }
             return intent("create_goal", args);
+        }
+        if (amount == null && anyStem(q, "economi", "poupar", "reduzir", "diminuir", "cortar", "gastar menos")) {
+            return intent("savings_tips", Map.of());
         }
         if (q.contains("planej") || q.contains("agendar") || q.contains("vai vencer")) {
             if (amount != null) {
@@ -383,7 +388,7 @@ public class ChatService {
 
     private static String helpText() {
         return "Posso registrar entradas e despesas, planejar gastos, marcar contas como pagas, "
-                + "criar metas e aportar. Diga por exemplo: \"gastei 45,90 no mercado hoje\".";
+                + "criar metas, aportar e mostrar onde economizar. Diga por exemplo: \"gastei 45,90 no mercado hoje\".";
     }
 
     /** Verdadeiro se a frase contém algum dos radicais (cobre cria/criar/crie/criando). */

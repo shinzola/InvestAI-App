@@ -6,6 +6,7 @@ import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public final class PlanningDtos {
@@ -22,8 +23,13 @@ public final class PlanningDtos {
             PlannedExpenseStatus status,
             @Size(max = 255) String notes,
             UUID cardAccountId,
-            /** Quantos meses o gasto fixo se repete (1 a 12). Ignorado nos demais tipos. */
-            @Min(1) @Max(12) Integer months) {
+            /** Meses do gasto fixo ou parcelas da fatura (1 a 12). Ignorado no gasto individual. */
+            @Min(1) @Max(12) Integer months,
+            /**
+             * Vencimento da fatura a pagar. Quando informado, vale como data do gasto;
+             * sem ele, dueDate é a data da compra e a fatura é deduzida do cartão.
+             */
+            LocalDate invoiceDueDate) {
     }
 
     public record PlannedExpenseResponse(
@@ -31,6 +37,20 @@ public final class PlanningDtos {
             LocalDate dueDate, String kind, String status, String notes,
             String cardAccountId, LocalDate invoiceClosingDate, LocalDate invoiceDueDate,
             String goalId, String seriesId, Integer installmentNumber, Integer installmentTotal) {
+    }
+
+    /**
+     * Dica de economia. saving é nulo quando a dica não tem valor estimável;
+     * recurring diz se a economia se repete todo mês; basis explica a conta.
+     */
+    public record SavingsTip(
+            String id, String tone, String title, String detail, List<String> steps,
+            BigDecimal saving, boolean recurring, String basis, List<String> expenseIds) {
+    }
+
+    /** Dicas do mês: economia que se repete, a que vale só uma vez e a soma em 12 meses. */
+    public record SavingsPlan(List<SavingsTip> tips, BigDecimal monthSaving, BigDecimal onceSaving,
+                              BigDecimal yearSaving) {
     }
 
     /** Totais do mês e quanto sobra para aportar. */

@@ -303,6 +303,26 @@ export interface PlannedExpense {
   installmentTotal?: number | null;
 }
 
+/** Dica de economia; saving é nulo quando não há valor estimável. */
+export interface SavingsTip {
+  id: string;
+  tone: 'URGENT' | 'CUT' | 'INFO';
+  title: string;
+  detail: string;
+  steps: string[];
+  saving: number | null;
+  recurring: boolean;
+  basis: string | null;
+  expenseIds: string[];
+}
+
+export interface SavingsPlan {
+  tips: SavingsTip[];
+  monthSaving: number;
+  onceSaving: number;
+  yearSaving: number;
+}
+
 export interface PlanningSummary {
   totalFixed: number;
   totalVariable: number;

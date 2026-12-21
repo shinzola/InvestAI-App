@@ -2,18 +2,22 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash } from 'pixelarticons/react';
 import { clsx } from 'clsx';
+import { Link } from 'react-router-dom';
 import { accountsApi, categoriesApi, planningApi } from '../services/endpoints';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton, SkeletonRows } from '../components/ui/Card';
 import { brl, ConfirmButton, Field, Input, Modal, Money, Segments, Select } from '../components/ui/Form';
 import { MonthFlow } from '../components/MonthFlow';
+import { SavingsPanel } from '../components/SavingsPanel';
+import { Icon } from '../components/pixel/Sprite';
 import { useToast } from '../components/ui/Toast';
+import { useAuth } from '../contexts/AuthContext';
 import { useExperience } from '../hooks/useExperience';
 import { useUrlFlag } from '../hooks/useUrlFlag';
 import { problemDetailMessage } from '../services/api';
 import { coinPop } from '../lib/coinPop';
 import { formatDate, todayInput } from '../utils/format';
 import { PLANNING_KIND_LABELS } from '../lib/labels';
-import type { PlannedExpense } from '../types';
+import type { Account, PlannedExpense } from '../types';
 
 const monthLabel = (year: number, month: number) =>
   new Date(year, month - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
@@ -25,6 +29,19 @@ const dayIso = (year: number, month: number, day: number) =>
 const defaultDueDate = (year: number, month: number) => {
   const now = new Date();
   return year === now.getFullYear() && month === now.getMonth() + 1 ? todayInput() : dayIso(year, month, 1);
+};
+
+/** Vencimento da fatura no mês escolhido; se já passou, o do mês seguinte. */
+const invoiceDue = (dueDay: number, reference: string) => {
+  const [year, month] = reference.split('-').map(Number);
+  const inMonth = (offset: number) => {
+    const first = new Date(year, month - 1 + offset, 1);
+    const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    return dayIso(first.getFullYear(), first.getMonth() + 1, Math.min(dueDay, last));
+  };
+  const due = inMonth(0);
+  const isCurrentMonth = reference.slice(0, 7) === todayInput().slice(0, 7);
+  return isCurrentMonth && due < todayInput() ? inMonth(1) : due;
 };
 
 const KIND_COLOR: Record<PlannedExpense['kind'], string> = {
@@ -39,6 +56,7 @@ export function PlanningPage() {
   const qc = useQueryClient();
   const { notify } = useToast();
   const { isAdvanced } = useExperience();
+  const { profile } = useAuth();
   const today = new Date();
   const [cursor, setCursor] = useState({ year: today.getFullYear(), month: today.getMonth() + 1 });
   const [day, setDay] = useState<string | null>(null);
@@ -51,6 +69,10 @@ export function PlanningPage() {
   const summary = useQuery({
     queryKey: ['planning-summary', cursor.year, cursor.month],
     queryFn: () => planningApi.summary(cursor.year, cursor.month).then((r) => r.data),
+  });
+  const savings = useQuery({
+    queryKey: ['planning-savings', cursor.year, cursor.month],
+    queryFn: () => planningApi.savings(cursor.year, cursor.month).then((r) => r.data),
   });
   const categories = useQuery({ queryKey: ['categories'], queryFn: () => categoriesApi.list().then((r) => r.data) });
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list().then((r) => r.data) });
@@ -103,6 +125,12 @@ export function PlanningPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Planejamento" subtitle="Escolha um dia no calendário para ver ou planejar os gastos dele.">
+        {savings.data && savings.data.tips.length > 0 && (
+          <a href="#economia" className="btn">
+            <Icon name="chest" size={24} />
+            {savings.data.monthSaving > 0 ? <span>Economize até <span className="num">{brl(savings.data.monthSaving)}</span> por mês</span> : 'Ver dicas de economia'}
+          </a>
+        )}
         <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Plus aria-hidden /> Novo gasto</button>
       </PageHeader>
 
@@ -194,7 +222,7 @@ export function PlanningPage() {
                               <span>{PLANNING_KIND_LABELS[item.kind]}</span>
                               {item.goalId && <span className="text-success font-semibold">Meta</span>}
                               {item.installmentTotal && item.installmentTotal > 1 && <span className="num">Parcela {item.installmentNumber} de {item.installmentTotal}</span>}
-                              {item.kind === 'CREDIT_CARD' && item.invoiceDueDate && <span>Fatura vence {formatDate(item.invoiceDueDate)}</span>}
+                              {item.kind === 'CREDIT_CARD' && item.invoiceDueDate && item.invoiceDueDate !== item.dueDate && <span>Fatura vence {formatDate(item.invoiceDueDate)}</span>}
                               {late && <span className="text-danger font-semibold">Atrasado</span>}
                             </p>
                           </div>
@@ -223,6 +251,20 @@ export function PlanningPage() {
         </Card>
       </div>
 
+      {savings.isError && <ErrorState onRetry={() => void savings.refetch()} />}
+      {savings.data && savings.data.tips.length > 0 && (
+        <div id="economia" className="scroll-mt-20">
+          <SavingsPanel
+            key={`${profile?.email}-${cursor.year}-${cursor.month}`}
+            owner={profile?.email ?? ''}
+            plan={savings.data}
+            month={`${cursor.year}-${String(cursor.month).padStart(2, '0')}`}
+            items={items}
+            onEdit={setEditing}
+          />
+        </div>
+      )}
+
       <Modal
         open={creating || editing !== null}
         title={editing ? 'Editar gasto' : 'Novo gasto'}
@@ -234,7 +276,18 @@ export function PlanningPage() {
           initialDate={day ?? defaultDueDate(cursor.year, cursor.month)}
           categories={categories.data ?? []}
           cardAccounts={(accounts.data ?? []).filter((a) => a.card)}
-          onDone={() => { setCreating(false); setEditing(null); }}
+          onDone={(date) => {
+            setCreating(false);
+            setEditing(null);
+            // a fatura pode vencer em outro mês: mostra onde ela ficou
+            const [year, month] = date.split('-').map(Number);
+            if (year !== cursor.year || month !== cursor.month) {
+              setCursor({ year, month });
+              setDay(null);
+            } else if (day && day !== date) {
+              setDay(date);
+            }
+          }}
         />
       </Modal>
     </div>
@@ -295,8 +348,8 @@ function PlanningForm({ editing, initialDate, categories, cardAccounts, onDone }
   editing: PlannedExpense | null;
   initialDate: string;
   categories: { id: string; name: string; kind: string }[];
-  cardAccounts: { id: string; name: string }[];
-  onDone: () => void;
+  cardAccounts: Account[];
+  onDone: (date: string) => void;
 }) {
   const qc = useQueryClient();
   const { notify } = useToast();
@@ -308,24 +361,29 @@ function PlanningForm({ editing, initialDate, categories, cardAccounts, onDone }
     categoryId: editing?.categoryId ?? '',
     notes: editing?.notes ?? '',
     cardAccountId: editing?.cardAccountId ?? '',
+    invoiceDate: editing?.kind === 'CREDIT_CARD' ? editing.dueDate : '',
     months: '1',
   });
   const isCard = form.kind === 'CREDIT_CARD';
   const cardAccountId = form.cardAccountId || (cardAccounts.length === 1 ? cardAccounts[0].id : '');
+  const account = cardAccounts.find((a) => a.id === cardAccountId);
+  const dueDate = !isCard ? form.dueDate
+    : form.invoiceDate || (account?.card ? invoiceDue(account.card.dueDay, initialDate) : '');
 
-  const months = !editing && form.kind === 'FIXED' ? Number(form.months) || 1 : 1;
+  const repeats = !editing && form.kind !== 'VARIABLE';
+  const months = repeats ? Number(form.months) || 1 : 1;
   const lastMonth = useMemo(() => {
-    const [y, m] = form.dueDate.split('-').map(Number);
+    const [y, m] = dueDate.split('-').map(Number);
     return y && m ? monthLabel(new Date(y, m - 2 + months, 1).getFullYear(), new Date(y, m - 2 + months, 1).getMonth() + 1) : null;
-  }, [form.dueDate, months]);
+  }, [dueDate, months]);
 
   const save = useMutation({
     mutationFn: async (body: Record<string, unknown>) =>
       editing ? planningApi.update(editing.id, body).then(() => 1) : planningApi.create(body).then((r) => r.data.length),
     onSuccess: (count) => {
-      notify('success', editing ? 'Gasto atualizado' : count > 1 ? `Gasto planejado em ${count} meses` : 'Gasto planejado');
+      notify('success', editing ? 'Gasto atualizado' : isCard ? (count > 1 ? `${count} parcelas planejadas` : 'Fatura planejada') : count > 1 ? `Gasto planejado em ${count} meses` : 'Gasto planejado');
       void qc.invalidateQueries();
-      onDone();
+      onDone(dueDate);
     },
     onError: (e) => notify('error', problemDetailMessage(e)),
   });
@@ -336,31 +394,22 @@ function PlanningForm({ editing, initialDate, categories, cardAccounts, onDone }
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate({
-          description: form.description,
+          description: form.description.trim() || (isCard && account ? `Fatura ${account.name}` : ''),
           amount: form.amount,
-          dueDate: form.dueDate,
+          dueDate,
+          invoiceDueDate: isCard ? dueDate : undefined,
           kind: form.kind,
           categoryId: form.categoryId || undefined,
           notes: form.notes || undefined,
           cardAccountId: isCard ? cardAccountId || undefined : undefined,
-          months: !editing && form.kind === 'FIXED' ? months : undefined,
+          months: repeats ? months : undefined,
         });
       }}
     >
-      <Field label="Descrição">
-        <Input required maxLength={255} placeholder="Ex.: Aluguel, mercado, IPTU" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-      </Field>
-      <Field label="Valor (R$)">
-        <Input
-          type="number" inputMode="decimal" step="0.01" min="0.01" required placeholder="0,00"
-          className="figure !text-3xl !h-14" value={form.amount}
-          onChange={(e) => setForm({ ...form, amount: e.target.value })}
-        />
-      </Field>
       <fieldset>
         <legend className="label">Tipo</legend>
         <div className="grid grid-cols-3 gap-2">
-          {([['VARIABLE', 'Só neste mês'], ['FIXED', 'Todo mês'], ['CREDIT_CARD', 'No cartão']] as const).map(([value, label]) => (
+          {([['VARIABLE', 'Só neste mês'], ['FIXED', 'Todo mês'], ['CREDIT_CARD', 'Fatura do cartão']] as const).map(([value, label]) => (
             <button key={value} type="button" className="choice !px-2 !text-center text-sm font-semibold" aria-pressed={form.kind === value} onClick={() => setForm({ ...form, kind: value })}>
               <span className="block h-3 w-3 mx-auto mb-1.5" style={{ background: KIND_COLOR[value] }} aria-hidden />
               {label}
@@ -369,30 +418,45 @@ function PlanningForm({ editing, initialDate, categories, cardAccounts, onDone }
         </div>
       </fieldset>
 
-      {isCard ? (
-        cardAccounts.length === 0 ? (
-          <p className="panel text-sm">Nenhum cartão cadastrado. Cadastre em Ajustes, na aba Contas, marcando que a conta tem cartão de crédito.</p>
-        ) : (
-          <Field label="Cartão" hint="Fechamento e vencimento vêm do cadastro. Ao marcar como pago, o valor volta para o limite.">
-            <Select required value={cardAccountId} onChange={(e) => setForm({ ...form, cardAccountId: e.target.value })}>
-              <option value="">Selecione o cartão</option>
-              {cardAccounts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
-        )
-      ) : (
-        <Field label="Vencimento">
-          <Input type="date" required value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+      {isCard && cardAccounts.length > 0 && (
+        <Field label="Conta" hint={account?.card ? `Limite livre: ${brl(account.card.limitAvailable)}. Ao marcar como pago, o valor volta para o limite.` : undefined}>
+          <Select required value={cardAccountId} onChange={(e) => setForm({ ...form, cardAccountId: e.target.value, invoiceDate: '', description: account && form.description === `Fatura ${account.name}` ? '' : form.description })}>
+            <option value="">Selecione a conta</option>
+            {cardAccounts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
         </Field>
       )}
+      {isCard && cardAccounts.length === 0 && (
+        <div className="panel text-sm">
+          <p>Nenhuma conta sua tem cartão de crédito.</p>
+          <Link to="/app/settings?aba=contas" className="link">Cadastrar o cartão em Ajustes</Link>
+        </div>
+      )}
 
-      {!editing && form.kind === 'FIXED' && (
+      {!isCard && (
+        <Field label="Descrição">
+          <Input required maxLength={255} placeholder="Ex.: Aluguel, mercado, IPTU" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+      )}
+      <Field label={isCard ? 'Valor da parcela (R$)' : 'Valor (R$)'}>
+        <Input
+          type="number" inputMode="decimal" step="0.01" min="0.01" required placeholder="0,00"
+          className="figure !text-3xl !h-14" value={form.amount}
+          onChange={(e) => setForm({ ...form, amount: e.target.value })}
+        />
+      </Field>
+
+      <Field label={isCard ? 'Vencimento da fatura' : 'Vencimento'} hint={isCard && account?.card ? `Pelo cadastro, vence todo dia ${account.card.dueDay}.` : undefined}>
+        <Input type="date" required value={dueDate} onChange={(e) => setForm({ ...form, [isCard ? 'invoiceDate' : 'dueDate']: e.target.value })} />
+      </Field>
+
+      {repeats && (
         <Field
-          label="Repetir por quantos meses"
-          hint={months > 1 ? `Será lançado todo mês, até ${lastMonth}.` : 'Vale só para o mês escolhido.'}
+          label={isCard ? 'Parcelas que faltam pagar' : 'Repetir por quantos meses'}
+          hint={months > 1 ? `${isCard ? `Total de ${brl((Number(form.amount) || 0) * months)}, uma por mês` : 'Será lançado todo mês'}, até ${lastMonth}.` : isCard ? 'Só esta fatura.' : 'Vale só para o mês escolhido.'}
         >
           <Select value={form.months} onChange={(e) => setForm({ ...form, months: e.target.value })}>
-            {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? 'mês' : 'meses'}</option>)}
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {isCard ? (n === 1 ? 'parcela' : 'parcelas') : n === 1 ? 'mês' : 'meses'}</option>)}
           </Select>
         </Field>
       )}
@@ -400,6 +464,11 @@ function PlanningForm({ editing, initialDate, categories, cardAccounts, onDone }
         <p className="text-sm text-muted">Parcela {editing.installmentNumber} de {editing.installmentTotal}. A alteração vale só para este mês.</p>
       ) : null}
 
+      {isCard && (
+        <Field label="Descrição (opcional)">
+          <Input maxLength={255} placeholder={account ? `Fatura ${account.name}` : 'Ex.: Fatura de dezembro'} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+      )}
       <div className="grid sm:grid-cols-2 gap-3">
         <Field label="Categoria (opcional)">
           <Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
@@ -412,7 +481,7 @@ function PlanningForm({ editing, initialDate, categories, cardAccounts, onDone }
         </Field>
       </div>
       <button className="btn-primary w-[calc(100%-4px)]" disabled={save.isPending || (isCard && !cardAccountId)}>
-        {save.isPending ? 'Salvando…' : editing ? 'Salvar alterações' : months > 1 ? `Adicionar em ${months} meses` : 'Adicionar ao planejamento'}
+        {save.isPending ? 'Salvando…' : editing ? 'Salvar alterações' : isCard && months > 1 ? `Planejar ${months} parcelas` : isCard ? 'Planejar fatura' : months > 1 ? `Adicionar em ${months} meses` : 'Adicionar ao planejamento'}
       </button>
     </form>
   );

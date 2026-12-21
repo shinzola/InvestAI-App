@@ -179,7 +179,10 @@ export function useDialog(ref: RefObject<HTMLElement>, open: boolean, onClose: (
     const opener = document.activeElement as HTMLElement | null;
     const first = el.querySelector<HTMLElement>('[data-autofocus], form input, form select, form textarea') ?? el;
     first.focus();
-    const overflow = document.body.style.overflow;
+    const { overflow, paddingRight } = document.body.style;
+    // ocupa o lugar da barra de rolagem escondida para a página não pular
+    const bar = window.innerWidth - document.documentElement.clientWidth;
+    if (bar > 0) document.body.style.paddingRight = `${bar}px`;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -199,6 +202,7 @@ export function useDialog(ref: RefObject<HTMLElement>, open: boolean, onClose: (
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = overflow;
+      document.body.style.paddingRight = paddingRight;
       opener?.focus?.();
     };
   }, [ref, open]);

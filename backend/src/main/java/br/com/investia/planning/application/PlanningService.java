@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Planejamento mensal de gastos: fixos e individuais, agrupados por data. */
@@ -51,11 +52,12 @@ public class PlanningService {
 
     @Transactional
     public List<PlannedExpenseResponse> create(UUID userId, PlannedExpenseRequest req) {
-        requireCardWhenCredit(req);
-        // Gasto fixo pode valer por vários meses (parcelamento, empréstimo).
+        requireCardWhenCredit(userId, req);
+        // Gasto fixo e parcela de fatura podem valer por vários meses.
         // Cada mês vira uma linha própria, ligada pela mesma série.
-        int months = req.kind() == PlannedExpenseKind.FIXED && req.months() != null
+        int months = req.kind() != PlannedExpenseKind.VARIABLE && req.months() != null
                 ? req.months() : 1;
+        LocalDate firstDue = dueDateOf(req);
         UUID seriesId = months > 1 ? UUID.randomUUID() : null;
         List<PlannedExpenseResponse> created = new ArrayList<>(months);
         for (int i = 0; i < months; i++) {
@@ -64,7 +66,7 @@ public class PlanningService {
                     .description(req.description().trim())
                     .amount(Money.of(req.amount()))
                     .categoryId(req.categoryId())
-                    .dueDate(shiftMonth(req.dueDate(), i))
+                    .dueDate(shiftMonth(firstDue, i))
                     .kind(req.kind())
                     .status(req.status() == null ? PlannedExpenseStatus.PLANNED : req.status())
                     .notes(req.notes())
@@ -73,7 +75,7 @@ public class PlanningService {
                     .installmentNumber(months > 1 ? i + 1 : null)
                     .installmentTotal(months > 1 ? months : null)
                     .build();
-            applyInvoiceDates(e);
+            applyInvoiceDates(e, isInvoicePayment(req));
             PlannedExpense saved = planned.save(e);
             if (saved.getStatus() != PlannedExpenseStatus.PAID) {
                 // Gasto no cartão consome o limite na hora; ao pagar a fatura ele volta.
@@ -95,19 +97,31 @@ public class PlanningService {
 
     @Transactional
     public PlannedExpenseResponse update(UUID userId, UUID id, PlannedExpenseRequest req) {
-        requireCardWhenCredit(req);
+        requireCardWhenCredit(userId, req);
         PlannedExpense e = find(userId, id);
         BigDecimal previousAmount = e.getAmount().value();
+        boolean cardChanged = e.getKind() != req.kind()
+                || !Objects.equals(e.getCardAccountId(), req.cardAccountId());
+        if (cardChanged && e.getStatus() != PlannedExpenseStatus.PAID) {
+            // O gasto sai do cartão antigo: devolve o limite que consumia lá.
+            adjustLimit(e, previousAmount);
+        }
         e.setDescription(req.description().trim());
         e.setAmount(Money.of(req.amount()));
         e.setCategoryId(req.categoryId());
-        e.setDueDate(req.dueDate());
+        e.setDueDate(dueDateOf(req));
         e.setKind(req.kind());
         e.setStatus(req.status() == null ? e.getStatus() : req.status());
         e.setNotes(req.notes());
         e.setCardAccountId(req.cardAccountId());
-        applyInvoiceDates(e);
+        applyInvoiceDates(e, isInvoicePayment(req));
         PlannedExpense saved = planned.save(e);
+        if (cardChanged) {
+            if (saved.getStatus() != PlannedExpenseStatus.PAID) {
+                adjustLimit(saved, saved.getAmount().value().negate());
+            }
+            return toResponse(saved);
+        }
         BigDecimal delta = saved.getAmount().value().subtract(previousAmount);
         if (delta.signum() != 0) {
             // Pago: o limite já foi liberado pelo valor antigo, então libera a diferença.
@@ -230,17 +244,32 @@ public class PlanningService {
      * Gasto no cartão precisa dizer qual cartão: é dele que sai o limite
      * consumido e o limite devolvido quando a fatura é paga.
      */
-    private void requireCardWhenCredit(PlannedExpenseRequest req) {
-        if (req.kind() == PlannedExpenseKind.CREDIT_CARD && req.cardAccountId() == null) {
-            throw new BusinessException("Selecione o cartão de crédito deste gasto");
+    private void requireCardWhenCredit(UUID userId, PlannedExpenseRequest req) {
+        if (req.kind() != PlannedExpenseKind.CREDIT_CARD) {
+            return;
         }
+        if (req.cardAccountId() == null) {
+            throw new BusinessException("Selecione a conta do cartão de crédito");
+        }
+        if (creditCards.findByUserIdAndAccountId(userId, req.cardAccountId()).isEmpty()) {
+            throw new BusinessException("Esta conta não tem cartão de crédito cadastrado");
+        }
+    }
+
+    private boolean isInvoicePayment(PlannedExpenseRequest req) {
+        return req.kind() == PlannedExpenseKind.CREDIT_CARD && req.invoiceDueDate() != null;
+    }
+
+    private LocalDate dueDateOf(PlannedExpenseRequest req) {
+        return isInvoicePayment(req) ? req.invoiceDueDate() : req.dueDate();
     }
 
     /**
      * Deriva fechamento e vencimento da fatura a partir do cartão da conta.
-     * O usuário não digita essas datas: elas vêm do cadastro do cartão.
+     * Pagamento de fatura: a data do gasto já é o vencimento. Compra: entra na
+     * fatura aberta no dia, ou na seguinte quando a do mês já fechou.
      */
-    private void applyInvoiceDates(PlannedExpense e) {
+    private void applyInvoiceDates(PlannedExpense e, boolean invoicePayment) {
         CreditCard card = cardOf(e);
         if (card == null) {
             e.setInvoiceClosingDate(null);
@@ -248,6 +277,16 @@ public class PlanningService {
             return;
         }
         YearMonth ref = YearMonth.from(e.getDueDate());
+        LocalDate closing = clampDay(ref, card.getClosingDay());
+        if (invoicePayment) {
+            e.setInvoiceDueDate(e.getDueDate());
+            e.setInvoiceClosingDate(closing.isBefore(e.getDueDate())
+                    ? closing : clampDay(ref.minusMonths(1), card.getClosingDay()));
+            return;
+        }
+        if (e.getDueDate().isAfter(closing)) {
+            ref = ref.plusMonths(1);
+        }
         e.setInvoiceClosingDate(clampDay(ref, card.getClosingDay()));
         YearMonth dueRef = card.getDueDay() > card.getClosingDay() ? ref : ref.plusMonths(1);
         e.setInvoiceDueDate(clampDay(dueRef, card.getDueDay()));

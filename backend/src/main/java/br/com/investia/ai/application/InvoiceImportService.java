@@ -95,7 +95,7 @@ public class InvoiceImportService {
             List<PlannedExpenseResponse> savedList = planning.create(userId, new PlannedExpenseRequest(
                     description, amount, null, due,
                     cardAccountId == null ? PlannedExpenseKind.VARIABLE : PlannedExpenseKind.CREDIT_CARD,
-                    null, "Importado de " + safeName(file), cardAccountId, null));
+                    null, "Importado de " + safeName(file), cardAccountId, null, null));
             PlannedExpenseResponse saved = savedList.get(0);
 
             created.add(new ImportedItem(saved.id(), saved.description(), saved.amount(), saved.dueDate()));

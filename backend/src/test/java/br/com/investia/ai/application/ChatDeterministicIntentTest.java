@@ -80,6 +80,15 @@ class ChatDeterministicIntentTest {
     }
 
     @Test
+    @DisplayName("pedidos de economia trazem as dicas")
+    void economia() throws Exception {
+        assertThat(toolOf("como posso economizar?")).isEqualTo("savings_tips");
+        assertThat(toolOf("quero reduzir a fatura do cartão")).isEqualTo("savings_tips");
+        assertThat(toolOf("onde cortar no planejamento")).isEqualTo("savings_tips");
+        assertThat(toolOf("planejar 120 para cortar o cabelo")).isEqualTo("create_planned_expense");
+    }
+
+    @Test
     @DisplayName("aportar em meta")
     void aporte() throws Exception {
         assertThat(toolOf("aportar 300 na reserva de emergencia")).isEqualTo("contribute_goal");

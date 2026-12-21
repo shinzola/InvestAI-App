@@ -27,7 +27,7 @@
   --font-sans: var(--font);
 }
 
-html { color-scheme: light; scroll-behavior: smooth; scrollbar-gutter: stable; }
+html { color-scheme: light; scroll-behavior: smooth; }
 .overflow-x-auto { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 html.dark { color-scheme: dark; }
 

@@ -9,7 +9,10 @@ import br.com.investia.goals.application.GoalService;
 import br.com.investia.goals.domain.GoalKind;
 import br.com.investia.planning.api.dto.PlanningDtos.PlannedExpenseRequest;
 import br.com.investia.planning.api.dto.PlanningDtos.PlannedExpenseResponse;
+import br.com.investia.planning.api.dto.PlanningDtos.SavingsPlan;
+import br.com.investia.planning.api.dto.PlanningDtos.SavingsTip;
 import br.com.investia.planning.application.PlanningService;
+import br.com.investia.planning.application.SavingsService;
 import br.com.investia.planning.domain.PlannedExpenseKind;
 import br.com.investia.shared.domain.Money;
 import br.com.investia.shared.domain.PeriodRange;
@@ -46,6 +49,7 @@ public class ChatToolService {
 
     private final TransactionService transactions;
     private final PlanningService planning;
+    private final SavingsService savings;
     private final GoalService goals;
     private final AccountService accounts;
     private final TransactionQueryPort query;
@@ -65,6 +69,7 @@ public class ChatToolService {
                 summary()
                 list_accounts()
                 list_planning(year?, month?)
+                savings_tips()
                 """;
     }
 
@@ -123,7 +128,9 @@ public class ChatToolService {
                 spec("list_planning", "Lista os gastos planejados de um mês.", """
                         {"type":"object","properties":{
                           "year":{"type":"integer"},"month":{"type":"integer"}
-                        }}"""));
+                        }}"""),
+                spec("savings_tips", "Dicas para economizar e reduzir faturas, calculadas sobre o planejamento do mês.", """
+                        {"type":"object","properties":{}}"""));
     }
 
     private static LlmClient.ToolSpec spec(String name, String description, String schema) {
@@ -202,6 +209,7 @@ public class ChatToolService {
             case "summary" -> summary(userId);
             case "list_accounts" -> listAccounts(userId);
             case "list_planning" -> listPlanning(userId, a);
+            case "savings_tips" -> savingsTips(userId);
             default -> new ToolResult(tool, "Não sei executar \"" + tool + "\".", Map.of());
         };
     }
@@ -244,7 +252,7 @@ public class ChatToolService {
         }
 
         List<PlannedExpenseResponse> createdList = planning.create(userId, new PlannedExpenseRequest(
-                description, amount, null, due, kind, null, "Criado pelo chat", cardId, null));
+                description, amount, null, due, kind, null, "Criado pelo chat", cardId, null, null));
         PlannedExpenseResponse created = createdList.get(0);
 
         Map<String, Object> data = new LinkedHashMap<>();
@@ -375,6 +383,30 @@ public class ChatToolService {
         return new ToolResult("list_planning",
                 "Você tem %d gastos planejados em %02d/%d.".formatted(list.size(), month, year),
                 Map.of("items", data));
+    }
+
+    private ToolResult savingsTips(UUID userId) {
+        LocalDate now = LocalDate.now();
+        SavingsPlan plan = savings.plan(userId, now.getYear(), now.getMonthValue());
+        if (plan.tips().isEmpty()) {
+            return new ToolResult("savings_tips",
+                    "Ainda não achei onde cortar. Planeje as contas e faturas do mês e eu analiso para você.",
+                    Map.of());
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(plan.monthSaving().signum() > 0
+                ? "Dá para economizar até %s por mês:".formatted(brl(plan.monthSaving()))
+                : "Olhei o seu planejamento:");
+        for (SavingsTip tip : plan.tips().stream().limit(4).toList()) {
+            sb.append("\n• ").append(tip.title());
+            if (tip.saving() != null) {
+                sb.append(" (").append(brl(tip.saving())).append(')');
+            }
+            sb.append(". ").append(tip.detail());
+        }
+        sb.append("\nOs passos de cada uma estão no Planejamento.");
+        return new ToolResult("savings_tips", sb.toString(), Map.of(
+                "tips", plan.tips(), "monthSaving", plan.monthSaving(), "yearSaving", plan.yearSaving()));
     }
 
     // ---------- resolução de argumentos ----------

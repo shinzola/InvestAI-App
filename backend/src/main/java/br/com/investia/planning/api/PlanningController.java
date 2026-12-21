@@ -3,6 +3,7 @@ package br.com.investia.planning.api;
 import br.com.investia.identity.infrastructure.security.SecurityUtils;
 import br.com.investia.planning.api.dto.PlanningDtos.*;
 import br.com.investia.planning.application.PlanningService;
+import br.com.investia.planning.application.SavingsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,6 +24,7 @@ import java.util.UUID;
 public class PlanningController {
 
     private final PlanningService planning;
+    private final SavingsService savings;
 
     @Operation(summary = "Lista os gastos planejados do mês, ordenados por data")
     @GetMapping
@@ -34,6 +36,12 @@ public class PlanningController {
     @GetMapping("/summary")
     public PlanningSummary summary(@RequestParam int year, @RequestParam int month) {
         return planning.summary(SecurityUtils.currentUserId(), year, month);
+    }
+
+    @Operation(summary = "Dicas de economia calculadas sobre o planejamento do mês")
+    @GetMapping("/savings")
+    public SavingsPlan savings(@RequestParam int year, @RequestParam int month) {
+        return savings.plan(SecurityUtils.currentUserId(), year, month);
     }
 
     @Operation(summary = "Planeja um gasto; gasto fixo pode gerar de 1 a 12 meses")
