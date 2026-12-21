@@ -13,13 +13,46 @@ export interface TokenPair {
 
 export type InvestorProfile = 'CONSERVADOR' | 'MODERADO' | 'ARROJADO';
 
+/** BASIC: só controle de gastos. ADVANCED: divide gastos e investe as sobras. */
+export type ExperienceLevel = 'BASIC' | 'ADVANCED';
+
+export type PlanId = 'FREE' | 'PRO' | 'PRO_ANNUAL';
+
+export interface PlanFeature {
+  id: string;
+  label: string;
+  included: boolean;
+}
+
+export interface PlanInfo {
+  plan: PlanId;
+  label: string;
+  paid: boolean;
+  expiresAt?: string | null;
+  maxAccounts: number;
+  maxGoals: number;
+  monthlyAiTokens: number;
+  pdfReports: boolean;
+  invoiceImport: boolean;
+  cloudAi: boolean;
+  accountsUsed: number;
+  goalsUsed: number;
+  features: PlanFeature[];
+}
+
 export interface Profile {
   email: string;
   fullName: string;
   investorProfile: InvestorProfile;
+  experienceLevel?: ExperienceLevel;
+  plan?: PlanId;
   baseCurrency: string;
   timezone: string;
   desiredMonthlyIncome?: number;
+  phone?: string;
+  birthDate?: string;
+  country?: string;
+  marketingOptIn?: boolean;
 }
 
 export interface Account {
@@ -107,16 +140,25 @@ export interface Position {
   realizedResult: number;
 }
 
-export interface Allocation {
+export interface AllocationRow {
   assetClass: string;
-  currentPct: number;
   targetPct: number;
+  currentValue: number;
+  currentPct: number;
+  deviationPct: number;
 }
 
 export interface RebalanceItem {
   assetClass: string;
-  action: 'BUY' | 'SELL' | 'HOLD';
+  action: 'AUMENTAR' | 'REDUZIR';
   amount: number;
+}
+
+/** Só traz linhas para as classes que têm alvo definido. */
+export interface AllocationReport {
+  portfolioValue: number;
+  rows: AllocationRow[];
+  suggestions: RebalanceItem[];
 }
 
 export interface Dividend {
@@ -176,7 +218,41 @@ export interface Summary {
   cashBalance: number;
   portfolioValue: number;
   netWorth: number;
-  budgetUsedPct: number;
+}
+
+export interface GoalSlice {
+  id: string;
+  name: string;
+  saved: number;
+  targetAmount: number;
+  progressPct: number;
+  contributedThisMonth: number;
+}
+
+export interface PortfolioSlice {
+  label: string;
+  value: number;
+  pct: number;
+}
+
+export interface PlanningSlice {
+  fixed: number;
+  variable: number;
+  creditCard: number;
+  total: number;
+  paid: number;
+  pending: number;
+  count: number;
+  paidCount: number;
+}
+
+export interface Breakdown {
+  goals: GoalSlice[];
+  goalsSaved: number;
+  goalsContributedThisMonth: number;
+  portfolio: PortfolioSlice[];
+  portfolioValue: number;
+  planning: PlanningSlice;
 }
 
 export interface HealthScore {
@@ -221,6 +297,10 @@ export interface PlannedExpense {
   cardAccountId?: string | null;
   invoiceClosingDate?: string | null;
   invoiceDueDate?: string | null;
+  goalId?: string | null;
+  seriesId?: string | null;
+  installmentNumber?: number | null;
+  installmentTotal?: number | null;
 }
 
 export interface PlanningSummary {
@@ -233,6 +313,10 @@ export interface PlanningSummary {
   count: number;
   paidCount: number;
   monthIncome: number;
+  carryOver: number;
+  accumulatedIncome: number;
+  afterDebts: number;
+  reservedForGoals: number;
   availableToContribute: number;
 }
 

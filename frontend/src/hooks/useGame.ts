@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { analyticsApi, budgetsApi, earningsApi, goalsApi, portfolioApi, transactionsApi } from '../services/endpoints';
+import { analyticsApi, earningsApi, goalsApi, planningApi, portfolioApi, transactionsApi } from '../services/endpoints';
 import {
   computeBadges, computeLevel, computeMissions, computeStreak, computeXp,
   type Badge, type Level, type Mission,
@@ -32,8 +32,8 @@ export function useGame(): GameState {
   const positions = useQuery({ queryKey: ['game', 'positions'], queryFn: () => portfolioApi.positions().then((r) => r.data) });
   const dividends = useQuery({ queryKey: ['game', 'dividends'], queryFn: () => earningsApi.list().then((r) => r.data) });
   const budget = useQuery({
-    queryKey: ['game', 'budget', year, month],
-    queryFn: () => budgetsApi.get(year, month).then((r) => r.data),
+    queryKey: ['game', 'planning', year, month],
+    queryFn: () => planningApi.summary(year, month).then((r) => r.data),
   });
   const health = useQuery({
     queryKey: ['game', 'health', year, month],
@@ -55,7 +55,7 @@ export function useGame(): GameState {
     contributionCount: goalList.filter((g) => g.saved > 0).length,
     operationCount: (positions.data ?? []).length,
     dividendCount: (dividends.data ?? []).length,
-    hasBudget: (budget.data?.items?.length ?? 0) > 0,
+    hasBudget: (budget.data?.count ?? 0) > 0,
     healthScore: health.data?.score ?? 0,
     lastTransactionDate: days[0] ?? null,
   };

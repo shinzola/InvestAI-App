@@ -2,12 +2,26 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { Profile } from '../types';
 import { authApi, usersApi } from '../services/endpoints';
 
+export interface SignupInput {
+  email: string;
+  password: string;
+  fullName: string;
+  acceptTerms: boolean;
+  phone?: string;
+  birthDate?: string;
+  country?: string;
+  marketingOptIn?: boolean;
+  investorProfile?: 'CONSERVADOR' | 'MODERADO' | 'ARROJADO';
+  experienceLevel?: 'BASIC' | 'ADVANCED';
+  desiredMonthlyIncome?: number;
+}
+
 interface AuthContextValue {
   token: string | null;
   profile: Profile | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (input: { email: string; password: string; fullName: string; acceptTerms: boolean }) => Promise<void>;
+  register: (input: SignupInput) => Promise<void>;
   logout: () => void;
   refreshProfile: () => Promise<void>;
 }
@@ -46,10 +60,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshProfile]);
 
   const register = useCallback(
-    async (input: { email: string; password: string; fullName: string; acceptTerms: boolean }) => {
+    async (input: SignupInput) => {
       setLoading(true);
       try {
-        await authApi.register(input);
+        await authApi.register({ ...input });
         await login(input.email, input.password);
       } finally {
         setLoading(false);

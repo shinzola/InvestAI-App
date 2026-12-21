@@ -1,176 +1,98 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { accountsApi, aiSettingsApi, categoriesApi, usersApi } from '../services/endpoints';
-import { Card, EmptyState } from '../components/ui/Card';
-import { Field, Input, Money, Select, Switch } from '../components/ui/Form';
+import { Check, Download, Pencil, Plus } from 'pixelarticons/react';
+import { clsx } from 'clsx';
+import { accountsApi, aiSettingsApi, categoriesApi, planApi, usersApi } from '../services/endpoints';
+import { Card, EmptyState, ErrorState, PageHeader, Skeleton, SkeletonRows } from '../components/ui/Card';
+import { brl, Field, Input, Modal, Money, Select, Switch } from '../components/ui/Form';
+import { Meter } from '../components/ui/Progress';
+import { Icon } from '../components/pixel/Sprite';
 import { useAuth } from '../contexts/AuthContext';
+import { usePlan } from '../hooks/usePlan';
+import { useUrlFlag, useUrlValue } from '../hooks/useUrlFlag';
 import { useToast } from '../components/ui/Toast';
 import { problemDetailMessage } from '../services/api';
-import { ACCOUNT_TYPE_OPTIONS, BANKS, CATEGORY_KIND_LABELS, accountCardLabel, accountTypeLabel } from '../lib/labels';
+import { downloadBlob } from '../lib/download';
+import { formatDate } from '../utils/format';
+import { ACCOUNT_TYPE_OPTIONS, BANKS, accountCardLabel, accountTypeLabel } from '../lib/labels';
+import type { IconName } from '../lib/pixel/icons';
 import type { Account } from '../types';
 
+const TABS = ['perfil', 'contas', 'categorias', 'plano', 'assistente', 'privacidade'] as const;
+type Tab = (typeof TABS)[number];
+
+const TAB_INFO: Record<Tab, { label: string; icon: IconName }> = {
+  perfil: { label: 'Perfil e modo', icon: 'star' },
+  contas: { label: 'Contas e cartões', icon: 'chest' },
+  categorias: { label: 'Categorias', icon: 'folder' },
+  plano: { label: 'Plano', icon: 'gem' },
+  assistente: { label: 'Assistente', icon: 'robot' },
+  privacidade: { label: 'Privacidade', icon: 'shield' },
+};
+
 export function SettingsPage() {
+  const [tab, setTab] = useUrlValue<Tab>('aba', TABS);
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Ajustes" />
+      <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] items-start">
+        <div className="frame bg-card flex lg:flex-col overflow-x-auto" role="tablist" aria-label="Seções dos ajustes">
+          {TABS.map((t) => (
+            <button key={t} type="button" role="tab" id={`aba-${t}`} aria-selected={tab === t} aria-controls="painel-ajustes" onClick={() => setTab(t)} className="segment !py-2 !gap-3 shrink-0">
+              <Icon name={TAB_INFO[t].icon} size={24} /> {TAB_INFO[t].label}
+            </button>
+          ))}
+        </div>
+        <div id="painel-ajustes" role="tabpanel" aria-labelledby={`aba-${tab}`} className="space-y-5 min-w-0">
+          {tab === 'perfil' && <ProfileTab />}
+          {tab === 'contas' && <AccountsTab />}
+          {tab === 'categorias' && <CategoriesTab />}
+          {tab === 'plano' && <PlanTab />}
+          {tab === 'assistente' && <AssistantTab onUpgrade={() => setTab('plano')} />}
+          {tab === 'privacidade' && <PrivacyTab />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProfileTab() {
   const qc = useQueryClient();
   const { notify } = useToast();
-  const { profile, refreshProfile, logout } = useAuth();
-  const [account, setAccount] = useState({
-    name: '', type: 'CHECKING', institution: '', initialBalance: '0',
-    hasCreditCard: false, closingDay: '1', dueDay: '10', limitTotal: '0', limitUsed: '0',
-  });
-  const [editingAccount, setEditingAccount] = useState<string | null>(null);
-  const [category, setCategory] = useState({ name: '', kind: 'EXPENSE' });
-
-  const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list().then((r) => r.data) });
-  const categories = useQuery({ queryKey: ['categories'], queryFn: () => categoriesApi.list().then((r) => r.data) });
-
-  const aiSettings = useQuery({ queryKey: ['ai-settings'], queryFn: () => aiSettingsApi.get().then((r) => r.data) });
-  const aiPresets = useQuery({ queryKey: ['ai-presets'], queryFn: () => aiSettingsApi.presets().then((r) => r.data) });
-  const aiModels = useQuery({
-    queryKey: ['ai-models'],
-    queryFn: () => aiSettingsApi.models().then((r) => r.data),
-    enabled: false,
-  });
-  const [ai, setAi] = useState({ baseUrl: '', model: '', apiKey: '' });
-  const [aiTest, setAiTest] = useState<{ ok: boolean; message: string } | null>(null);
-
-  useEffect(() => {
-    if (aiSettings.data) {
-      setAi((prev) => ({ ...prev, baseUrl: aiSettings.data.baseUrl, model: aiSettings.data.model }));
-    }
-  }, [aiSettings.data]);
-
-  const saveAi = useMutation({
-    mutationFn: () => aiSettingsApi.save({ baseUrl: ai.baseUrl, model: ai.model, apiKey: ai.apiKey || undefined }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['ai-settings'] });
-      setAi((prev) => ({ ...prev, apiKey: '' }));
-      setAiTest(null);
-      notify('success', 'Provedor de IA salvo');
-    },
-    onError: (e) => notify('error', problemDetailMessage(e)),
-  });
-
-  const testAi = useMutation({
-    mutationFn: () => aiSettingsApi.test().then((r) => r.data),
-    onSuccess: (data) => setAiTest({ ok: data.ok, message: data.message }),
-    onError: (e) => setAiTest({ ok: false, message: problemDetailMessage(e) }),
-  });
-
-  const accountBody = () => ({
-    name: account.name,
-    type: account.type,
-    institution: account.institution || undefined,
-    initialBalance: account.initialBalance,
-    hasCreditCard: account.hasCreditCard,
-    closingDay: account.hasCreditCard ? Number(account.closingDay) : undefined,
-    dueDay: account.hasCreditCard ? Number(account.dueDay) : undefined,
-    limitTotal: account.hasCreditCard ? account.limitTotal : undefined,
-    limitUsed: account.hasCreditCard ? account.limitUsed : undefined,
-  });
-
-  const resetAccount = () => {
-    setAccount({
-      name: '', type: 'CHECKING', institution: '', initialBalance: '0',
-      hasCreditCard: false, closingDay: '1', dueDay: '10', limitTotal: '0', limitUsed: '0',
-    });
-    setEditingAccount(null);
-  };
-
-  const invalidateAccounts = () => {
-    void qc.invalidateQueries({ queryKey: ['accounts'] });
-    void qc.invalidateQueries({ queryKey: ['cards'] });
-  };
-
-  const createAccount = useMutation({
-    mutationFn: () => accountsApi.create(accountBody()),
-    onSuccess: () => {
-      notify('success', 'Conta criada');
-      invalidateAccounts();
-      resetAccount();
-    },
-    onError: (e) => notify('error', problemDetailMessage(e)),
-  });
-
-  const updateAccount = useMutation({
-    mutationFn: (id: string) => accountsApi.update(id, accountBody()),
-    onSuccess: () => {
-      notify('success', 'Conta atualizada');
-      invalidateAccounts();
-      resetAccount();
-    },
-    onError: (e) => notify('error', problemDetailMessage(e)),
-  });
-
-  const startEditAccount = (a: Account) => {
-    setEditingAccount(a.id);
-    setAccount({
-      name: a.name,
-      type: a.type,
-      institution: a.institution ?? '',
-      initialBalance: String(a.initialBalance ?? 0),
-      hasCreditCard: Boolean(a.card),
-      closingDay: String(a.card?.closingDay ?? 1),
-      dueDay: String(a.card?.dueDay ?? 10),
-      limitTotal: String(a.card?.limitTotal ?? 0),
-      limitUsed: String(a.card?.limitUsed ?? 0),
-    });
-  };
-
-  const createCategory = useMutation({
-    mutationFn: () => categoriesApi.create(category),
-    onSuccess: () => {
-      notify('success', 'Categoria criada');
-      void qc.invalidateQueries({ queryKey: ['categories'] });
-      setCategory({ name: '', kind: 'EXPENSE' });
-    },
-    onError: (e) => notify('error', problemDetailMessage(e)),
-  });
-
-  const updateProfile = useMutation({
+  const { profile, refreshProfile } = useAuth();
+  const update = useMutation({
     mutationFn: (body: Record<string, unknown>) => usersApi.updateProfile(body),
-    onSuccess: () => {
-      notify('success', 'Perfil atualizado');
-      void refreshProfile();
-    },
+    onSuccess: () => { notify('success', 'Perfil atualizado'); void refreshProfile(); void qc.invalidateQueries(); },
     onError: (e) => notify('error', problemDetailMessage(e)),
   });
-
-  const exportData = async () => {
-    const { data } = await usersApi.exportData();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'investia-dados.json';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const deleteAccount = async () => {
-    if (!confirm('Excluir sua conta e todos os dados? Esta ação é irreversível.')) return;
-    try {
-      await usersApi.deleteAccount();
-      notify('success', 'Conta excluída');
-      logout();
-    } catch (e) {
-      notify('error', problemDetailMessage(e));
-    }
-  };
+  if (!profile) return <Card><SkeletonRows /></Card>;
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="display text-[26px]">Ajustes</h1>
-        <p className="text-sm text-muted">Perfil, contas, categorias e privacidade</p>
-      </header>
-
-      <Card title="Perfil de investidor">
+    <>
+      <Card title="Como você usa o InvestIA">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Perfil">
-            <Select
-              value={profile?.investorProfile ?? 'MODERADO'}
-              onChange={(e) => updateProfile.mutate({ investorProfile: e.target.value })}
-            >
+          {([
+            { id: 'BASIC', icon: 'coin', title: 'Controle de gastos', text: 'Entradas, planejamento e relatórios. Simples e direto.' },
+            { id: 'ADVANCED', icon: 'sprout', title: 'Gastos e investimentos', text: 'Tudo do básico mais metas, carteira, proventos e aportes.' },
+          ] as const).map((opt) => {
+            const active = (profile.experienceLevel ?? 'BASIC') === opt.id;
+            return (
+              <button key={opt.id} type="button" aria-pressed={active} disabled={update.isPending} onClick={() => !active && update.mutate({ experienceLevel: opt.id })} className="choice flex items-start gap-3 !p-4">
+                <Icon name={opt.icon} size={48} />
+                <span>
+                  <span className="flex items-center gap-1 font-semibold">{opt.title}{active && <Check width={20} height={20} aria-hidden className="text-accent" />}</span>
+                  <span className="block text-sm text-muted mt-0.5">{opt.text}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-sm text-muted mt-3">Trocar de modo só muda o que aparece na navegação. Nenhum dado é apagado.</p>
+      </Card>
+      <Card title="Perfil">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Perfil de investidor">
+            <Select value={profile.investorProfile} onChange={(e) => update.mutate({ investorProfile: e.target.value })}>
               <option value="CONSERVADOR">Conservador</option>
               <option value="MODERADO">Moderado</option>
               <option value="ARROJADO">Arrojado</option>
@@ -178,300 +100,314 @@ export function SettingsPage() {
           </Field>
           <Field label="Fuso horário">
             <Input
-              defaultValue={profile?.timezone ?? 'America/Sao_Paulo'}
-              onBlur={(e) => updateProfile.mutate({ timezone: e.target.value })}
+              defaultValue={profile.timezone ?? 'America/Sao_Paulo'}
+              onBlur={(e) => e.target.value !== profile.timezone && update.mutate({ timezone: e.target.value })}
             />
           </Field>
         </div>
       </Card>
+    </>
+  );
+}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Contas">
-          {accounts.data?.length ? (
-            <ul className="space-y-2 text-sm mb-4">
-              {accounts.data.map((a) => {
-                const card = a.card;
-                const pct = card && card.limitTotal > 0
-                  ? Math.min(100, Math.round((card.limitUsed / card.limitTotal) * 100))
-                  : 0;
-                return (
-                  <li key={a.id} className="rounded-lg px-2 py-2 hover:bg-card-2">
-                    <div className="flex justify-between gap-2">
-                      <span>
-                        {a.name}
-                        <span className="text-muted"> · {accountTypeLabel(a.type)}</span>
-                        {a.institution ? <span className="text-muted"> · {a.institution}</span> : null}
-                        <span className="badge badge-accent ml-2">{accountCardLabel(Boolean(card))}</span>
-                      </span>
-                      <span className="flex items-center gap-2 shrink-0">
-                        <Money value={a.balance} />
-                        <button
-                          type="button"
-                          className="btn-ghost text-xs px-2 py-1"
-                          onClick={() => startEditAccount(a)}
-                        >
-                          Editar
-                        </button>
-                      </span>
-                    </div>
-                    {card && (
-                      <div className="mt-1.5">
-                        <div className="flex items-center justify-between text-xs text-muted">
-                          <span>
-                            Limite <Money value={card.limitUsed} /> de{' '}
-                            <Money value={card.limitTotal} />
-                            {' · '}fecha dia {card.closingDay}, vence dia {card.dueDay}
-                          </span>
-                        </div>
-                        <div className="mt-1 h-1.5 rounded-full bg-card-2 overflow-hidden">
-                          <div
-                            className={pct >= 80 ? 'h-full bg-danger' : 'h-full bg-accent'}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : <EmptyState title="Nenhuma conta" subtitle="Crie uma conta para lançar transações." />}
-          <form
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (editingAccount) updateAccount.mutate(editingAccount);
-              else createAccount.mutate();
-            }}
-          >
-            <Field label="Nome"><Input required value={account.name} onChange={(e) => setAccount({ ...account, name: e.target.value })} /></Field>
-            <Field label="Banco / instituição">
-              <Input
-                list="bancos"
-                maxLength={120}
-                placeholder="Ex.: Nubank"
-                value={account.institution}
-                onChange={(e) => setAccount({ ...account, institution: e.target.value })}
-              />
-              <datalist id="bancos">
-                {BANKS.map((b) => <option key={b} value={b} />)}
-              </datalist>
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Tipo">
-                <Select
-                  value={account.type}
-                  onChange={(e) => {
-                    const type = e.target.value;
-                    setAccount({
-                      ...account,
-                      type,
-                      hasCreditCard: type === 'CREDIT_CARD' ? true : account.hasCreditCard,
-                    });
-                  }}
-                >
-                  {ACCOUNT_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </Select>
-              </Field>
-              <Field label="Saldo inicial"><Input type="number" step="0.01" value={account.initialBalance} onChange={(e) => setAccount({ ...account, initialBalance: e.target.value })} /></Field>
-            </div>
-            <Switch
-              label="Esta conta também tem cartão de crédito"
-              checked={account.hasCreditCard}
-              onChange={(e) => setAccount({ ...account, hasCreditCard: e.target.checked })}
-            />
-            {account.hasCreditCard && (
-              <div className="rounded-lg border border-line p-3 space-y-3">
-                <p className="text-xs font-medium text-muted">Fatura e limite do cartão</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Fecha dia">
-                    <Input
-                      type="number" min="1" max="28" required
-                      value={account.closingDay}
-                      onChange={(e) => setAccount({ ...account, closingDay: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Vence dia">
-                    <Input
-                      type="number" min="1" max="28" required
-                      value={account.dueDay}
-                      onChange={(e) => setAccount({ ...account, dueDay: e.target.value })}
-                    />
-                  </Field>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Limite máximo">
-                    <Input
-                      type="number" step="0.01" min="0"
-                      value={account.limitTotal}
-                      onChange={(e) => setAccount({ ...account, limitTotal: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Limite já gasto">
-                    <Input
-                      type="number" step="0.01" min="0"
-                      value={account.limitUsed}
-                      onChange={(e) => setAccount({ ...account, limitUsed: e.target.value })}
-                    />
-                  </Field>
-                </div>
-              </div>
-            )}
-            {editingAccount ? (
-              <div className="flex gap-2">
-                <button className="btn-primary flex-1" disabled={updateAccount.isPending}>
-                  Salvar alterações
-                </button>
-                <button type="button" className="btn-ghost" onClick={resetAccount}>Cancelar</button>
-              </div>
-            ) : (
-              <button className="btn-primary w-full" disabled={createAccount.isPending}>Criar conta</button>
-            )}
-          </form>
-        </Card>
+const EMPTY_ACCOUNT = {
+  name: '', type: 'CHECKING', institution: '', initialBalance: '0',
+  hasCreditCard: false, closingDay: '1', dueDay: '10', limitTotal: '0', limitUsed: '0',
+};
 
-        <Card title="Categorias">
-          {categories.data?.length ? (
-            <ul className="space-y-1 text-sm mb-4 max-h-48 overflow-y-auto">
-              {categories.data.map((c) => (
-                <li key={c.id} className="flex justify-between">
-                  <span>{c.name}</span>
-                  <span className="badge badge-accent">{CATEGORY_KIND_LABELS[c.kind] ?? c.kind}</span>
-                </li>
-              ))}
-            </ul>
-          ) : <EmptyState title="Nenhuma categoria" />}
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); createCategory.mutate(); }}>
-            <Field label="Nome"><Input required value={category.name} onChange={(e) => setCategory({ ...category, name: e.target.value })} /></Field>
-            <Field label="Tipo">
-              <Select value={category.kind} onChange={(e) => setCategory({ ...category, kind: e.target.value })}>
-                <option value="EXPENSE">Despesa</option>
-                <option value="INCOME">Receita</option>
-              </Select>
-            </Field>
-            <button className="btn-primary w-full" disabled={createCategory.isPending}>Criar categoria</button>
-          </form>
-        </Card>
+function AccountsTab() {
+  const { plan } = usePlan();
+  const [creating, setCreating] = useUrlFlag('novo');
+  const [editing, setEditing] = useState<Account | null>(null);
+  const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list().then((r) => r.data) });
+  const close = () => { setCreating(false); setEditing(null); };
+
+  return (
+    <Card title="Contas e cartões" action={<button type="button" className="btn-primary" onClick={() => setCreating(true)}><Plus aria-hidden /> Nova conta</button>}>
+      {plan && plan.maxAccounts > 0 && <p className="text-sm text-muted mb-4">Você usa {plan.accountsUsed} de {plan.maxAccounts} contas do plano {plan.label}.</p>}
+      {accounts.isLoading ? <SkeletonRows /> : accounts.isError ? <ErrorState onRetry={() => void accounts.refetch()} /> : !accounts.data?.length ? (
+        <EmptyState title="Nenhuma conta cadastrada" subtitle="Cadastre o banco ou a carteira onde seu dinheiro fica para lançar entradas." action={<button type="button" className="btn" onClick={() => setCreating(true)}>Cadastrar conta</button>} />
+      ) : (
+        <ul className="divide-y-2 divide-line">
+          {accounts.data.map((a) => {
+            const card = a.card;
+            const pct = card && card.limitTotal > 0 ? (card.limitUsed / card.limitTotal) * 100 : 0;
+            return (
+              <li key={a.id} className="py-4 first:pt-0 last:pb-0">
+                <div className="flex items-center gap-3">
+                  <Icon name={a.type === 'INVESTMENT' ? 'chart' : a.type === 'CASH' ? 'coins' : 'chest'} size={32} />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold truncate">{a.name}</p>
+                    <p className="text-sm text-muted">{[accountTypeLabel(a.type), a.institution, accountCardLabel(Boolean(card))].filter(Boolean).join(', ')}</p>
+                  </div>
+                  <Money value={a.balance} className="font-semibold" />
+                  <button type="button" className="btn-quiet !px-2" onClick={() => setEditing(a)} aria-label={`Editar ${a.name}`} title="Editar"><Pencil width={20} height={20} aria-hidden /></button>
+                </div>
+                {card && (
+                  <div className="mt-3 sm:pl-11">
+                    <p className="flex flex-wrap justify-between gap-x-4 text-sm mb-1.5">
+                      <span>Limite livre: <strong className="num">{brl(card.limitAvailable)}</strong> <span className="text-muted">de {brl(card.limitTotal)}</span></span>
+                      <span className="text-muted">Fecha dia {card.closingDay}, vence dia {card.dueDay}</span>
+                    </p>
+                    <Meter pct={pct} tone={pct >= 80 ? 'danger' : 'accent'} label={`Limite usado de ${a.name}`} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Modal open={creating || !!editing} title={editing ? 'Editar conta' : 'Nova conta'} onClose={close}>
+        <AccountForm key={editing?.id ?? 'nova'} editing={editing} onDone={close} />
+      </Modal>
+    </Card>
+  );
+}
+
+function AccountForm({ editing, onDone }: { editing: Account | null; onDone: () => void }) {
+  const qc = useQueryClient();
+  const { notify } = useToast();
+  const [form, setForm] = useState(editing ? {
+    name: editing.name,
+    type: editing.type,
+    institution: editing.institution ?? '',
+    initialBalance: String(editing.initialBalance ?? 0),
+    hasCreditCard: Boolean(editing.card),
+    closingDay: String(editing.card?.closingDay ?? 1),
+    dueDay: String(editing.card?.dueDay ?? 10),
+    limitTotal: String(editing.card?.limitTotal ?? 0),
+    limitUsed: String(editing.card?.limitUsed ?? 0),
+  } : EMPTY_ACCOUNT);
+
+  const save = useMutation({
+    mutationFn: () => {
+      const c = form.hasCreditCard;
+      const body = {
+        name: form.name,
+        type: form.type,
+        institution: form.institution || undefined,
+        initialBalance: form.initialBalance || '0',
+        hasCreditCard: c,
+        closingDay: c ? Number(form.closingDay) : undefined,
+        dueDay: c ? Number(form.dueDay) : undefined,
+        limitTotal: c ? form.limitTotal : undefined,
+        limitUsed: c ? form.limitUsed : undefined,
+      };
+      return editing ? accountsApi.update(editing.id, body) : accountsApi.create(body);
+    },
+    onSuccess: () => { notify('success', editing ? 'Conta atualizada' : 'Conta criada'); void qc.invalidateQueries(); onDone(); },
+    onError: (e) => notify('error', problemDetailMessage(e)),
+  });
+
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <Field label="Nome"><Input required placeholder="Ex.: Conta do dia a dia" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+      <Field label="Banco ou instituição (opcional)">
+        <Input list="bancos" maxLength={120} placeholder="Ex.: Nubank" value={form.institution} onChange={(e) => setForm({ ...form, institution: e.target.value })} />
+        <datalist id="bancos">{BANKS.map((b) => <option key={b} value={b} />)}</datalist>
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Tipo">
+          <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value, hasCreditCard: e.target.value === 'CREDIT_CARD' || form.hasCreditCard })}>
+            {ACCOUNT_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+        </Field>
+        <Field label="Saldo inicial (R$)"><Input type="number" step="0.01" value={form.initialBalance} onChange={(e) => setForm({ ...form, initialBalance: e.target.value })} /></Field>
       </div>
-
-      <Card title="Inteligência artificial">
-        <p className="text-xs text-muted mb-3">
-          Conecte um provedor compatível com OpenAI (OpenAI, Groq, Ollama, Abacus RouteLLM) ou um proxy
-          auto-hospedado como o OmniBridge, que expõe o Gemini como API OpenAI. Com chave, o copiloto
-          conversa com memória e encadeia ações; sem chave, ele segue no modo local.
-        </p>
-        <div className="flex flex-wrap items-center gap-2 mb-3">
-          <span className={aiSettings.data?.configured ? 'badge badge-accent' : 'badge badge-neutral'}>
-            {aiSettings.data?.configured ? 'IA conectada' : 'Modo local'}
-          </span>
-          {aiSettings.data?.apiKeyMasked && (
-            <span className="text-xs text-muted num">{aiSettings.data.apiKeyMasked}</span>
-          )}
-          <span className="text-xs text-muted">
-            origem: {aiSettings.data?.source === 'user' ? 'Ajustes' : 'ambiente'}
-          </span>
+      <Switch label="Tem cartão de crédito" checked={form.hasCreditCard} onChange={(e) => setForm({ ...form, hasCreditCard: e.target.checked })} />
+      {form.hasCreditCard && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Fatura fecha no dia"><Input type="number" min="1" max="28" required value={form.closingDay} onChange={(e) => setForm({ ...form, closingDay: e.target.value })} /></Field>
+          <Field label="Fatura vence no dia"><Input type="number" min="1" max="28" required value={form.dueDay} onChange={(e) => setForm({ ...form, dueDay: e.target.value })} /></Field>
+          <Field label="Limite total (R$)"><Input type="number" step="0.01" min="0" value={form.limitTotal} onChange={(e) => setForm({ ...form, limitTotal: e.target.value })} /></Field>
+          <Field label="Já usado (R$)"><Input type="number" step="0.01" min="0" value={form.limitUsed} onChange={(e) => setForm({ ...form, limitUsed: e.target.value })} /></Field>
         </div>
-        <form
-          className="space-y-3"
-          onSubmit={(e) => { e.preventDefault(); saveAi.mutate(); }}
-        >
-          {aiPresets.data && aiPresets.data.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {aiPresets.data.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="btn-ghost text-xs"
-                  title={p.hint}
-                  onClick={() => setAi((prev) => ({ ...prev, baseUrl: p.baseUrl, model: p.model }))}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          )}
-          <Field label="Base URL">
-            <Input
-              required
-              placeholder="https://api.openai.com/v1"
-              value={ai.baseUrl}
-              onChange={(e) => setAi({ ...ai, baseUrl: e.target.value })}
-            />
+      )}
+      <button className="btn-primary w-[calc(100%-4px)]" disabled={save.isPending}>{save.isPending ? 'Salvando…' : editing ? 'Salvar alterações' : 'Criar conta'}</button>
+    </form>
+  );
+}
+
+function CategoriesTab() {
+  const qc = useQueryClient();
+  const { notify } = useToast();
+  const [form, setForm] = useState({ name: '', kind: 'EXPENSE' });
+  const categories = useQuery({ queryKey: ['categories'], queryFn: () => categoriesApi.list().then((r) => r.data) });
+  const create = useMutation({
+    mutationFn: () => categoriesApi.create(form),
+    onSuccess: () => { notify('success', 'Categoria criada'); void qc.invalidateQueries({ queryKey: ['categories'] }); setForm({ ...form, name: '' }); },
+    onError: (e) => notify('error', problemDetailMessage(e)),
+  });
+  return (
+    <Card title="Categorias">
+      <form className="flex flex-wrap items-end gap-3 mb-6" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+        <div className="flex-1 min-w-48"><Field label="Nova categoria"><Input required placeholder="Ex.: Pets" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field></div>
+        <div className="w-36">
+          <Field label="Tipo">
+            <Select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+              <option value="EXPENSE">Despesa</option>
+              <option value="INCOME">Receita</option>
+            </Select>
           </Field>
+        </div>
+        <button className="btn-primary" disabled={create.isPending}>Criar categoria</button>
+      </form>
+      {categories.isLoading ? <SkeletonRows /> : (
+        <div className="grid gap-6 sm:grid-cols-2">
+          {([['EXPENSE', 'Despesas'], ['INCOME', 'Receitas']] as const).map(([kind, title]) => {
+            const list = (categories.data ?? []).filter((c) => c.kind === kind);
+            return (
+              <section key={kind}>
+                <h3 className="font-semibold mb-2">{title}</h3>
+                {list.length ? (
+                  <ul className="flex flex-wrap gap-2">{list.map((c) => <li key={c.id} className="tag !text-content">{c.name}</li>)}</ul>
+                ) : <p className="text-muted">Nenhuma ainda.</p>}
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const PLAN_ROWS = [
+  ['Contas', '3', 'Ilimitadas'],
+  ['Metas', '3', 'Ilimitadas'],
+  ['Assistente', 'Modo local', 'IA, 300 mil tokens por mês'],
+  ['Relatórios', 'CSV', 'CSV e PDF'],
+  ['Leitura de faturas', 'Não incluída', 'PDF por IA'],
+];
+
+function PlanTab() {
+  const qc = useQueryClient();
+  const { notify } = useToast();
+  const { refreshProfile } = useAuth();
+  const { plan } = usePlan();
+  const change = useMutation({
+    mutationFn: (body: { plan: 'FREE' | 'PRO'; months?: number }) => planApi.change(body),
+    onSuccess: () => { notify('success', 'Plano atualizado'); void qc.invalidateQueries(); void refreshProfile(); },
+    onError: (e) => notify('error', problemDetailMessage(e)),
+  });
+  if (!plan) return <Card><Skeleton className="h-56" /></Card>;
+  return (
+    <Card title="Seu plano" action={<span className={plan.paid ? 'tag-warning' : 'tag'}>{plan.label}{plan.expiresAt && `, até ${formatDate(plan.expiresAt)}`}</span>}>
+      <table className="table">
+        <thead><tr><th>Recurso</th><th className={clsx(!plan.paid && '!text-accent')}>Gratuito</th><th className={clsx(plan.paid && '!text-accent')}>Pro</th></tr></thead>
+        <tbody>
+          {PLAN_ROWS.map(([name, free, pro]) => <tr key={name}><td className="font-semibold">{name}</td><td className="text-muted">{free}</td><td>{pro}</td></tr>)}
+        </tbody>
+      </table>
+      <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {plan.paid
+          ? <button type="button" className="btn" onClick={() => change.mutate({ plan: 'FREE' })} disabled={change.isPending}>Voltar ao gratuito</button>
+          : <button type="button" className="btn-primary" onClick={() => change.mutate({ plan: 'PRO', months: 1 })} disabled={change.isPending}>{change.isPending ? 'Ativando…' : 'Ativar Pro'}</button>}
+        <p className="text-sm text-muted flex-1 min-w-56">A cobrança será feita pelo gateway de pagamento. Por enquanto a ativação aqui é manual.</p>
+      </div>
+    </Card>
+  );
+}
+
+function AssistantTab({ onUpgrade }: { onUpgrade: () => void }) {
+  const qc = useQueryClient();
+  const { notify } = useToast();
+  const { plan } = usePlan();
+  const settings = useQuery({ queryKey: ['ai-settings'], queryFn: () => aiSettingsApi.get().then((r) => r.data) });
+  const [model, setModel] = useState('');
+  const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null);
+  useEffect(() => { if (settings.data) setModel(settings.data.model); }, [settings.data]);
+
+  const save = useMutation({
+    mutationFn: () => aiSettingsApi.save({ model }),
+    onSuccess: () => { setTest(null); notify('success', 'Modelo do assistente salvo'); void qc.invalidateQueries({ queryKey: ['ai-settings'] }); },
+    onError: (e) => notify('error', problemDetailMessage(e)),
+  });
+  const runTest = useMutation({
+    mutationFn: () => aiSettingsApi.test().then((r) => r.data),
+    onSuccess: (data) => { setTest({ ok: data.ok, message: data.message }); void qc.invalidateQueries({ queryKey: ['ai-settings'] }); },
+    onError: (e) => setTest({ ok: false, message: problemDetailMessage(e) }),
+  });
+
+  if (!plan) return <Card><Skeleton className="h-44" /></Card>;
+  if (!plan.cloudAi) {
+    return (
+      <Card title="Assistente" action={<span className="tag">Modo local</span>}>
+        <p className="max-w-[65ch]">
+          No plano Gratuito o assistente entende pedidos de registro, planejamento e consulta, sem custo de IA.
+          No Pro ele conversa livremente e lê faturas em PDF.
+        </p>
+        <button type="button" className="btn mt-4" onClick={onUpgrade}>Comparar planos</button>
+      </Card>
+    );
+  }
+  const usage = settings.data?.usage;
+  return (
+    <Card title="Assistente" action={<span className={settings.data?.configured ? 'tag-success' : 'tag'}>{settings.data?.configured ? 'IA conectada' : 'Modo local'}</span>}>
+      <p className="max-w-[65ch]">O assistente usa a IA da plataforma, sem chave para você configurar. O modelo padrão, deepseek-flash, é o mais barato.</p>
+      {usage && (
+        <div className="mt-5">
+          <p className="flex flex-wrap justify-between gap-x-4 text-sm mb-1.5">
+            <span className="font-semibold">Tokens usados no mês</span>
+            <span className="num text-muted">{usage.usedTokens.toLocaleString('pt-BR')} de {usage.quotaTokens.toLocaleString('pt-BR')}</span>
+          </p>
+          <Meter pct={usage.usedPct} tone={usage.usedPct >= 90 ? 'danger' : 'accent'} blocks={30} label="Cota de tokens usada" />
+        </div>
+      )}
+      <form className="mt-5 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <div className="flex-1 min-w-48">
           <Field label="Modelo">
-            <Input
-              required
-              placeholder="gpt-4o-mini"
-              value={ai.model}
-              onChange={(e) => setAi({ ...ai, model: e.target.value })}
-            />
+            <Select value={model} onChange={(e) => setModel(e.target.value)}>
+              {(settings.data?.models ?? []).map((m) => <option key={m} value={m}>{m}</option>)}
+            </Select>
           </Field>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              className="btn-ghost text-xs"
-              type="button"
-              onClick={() => aiModels.refetch()}
-              disabled={aiModels.isFetching}
-            >
-              {aiModels.isFetching ? 'Buscando...' : 'Buscar modelos do provedor'}
-            </button>
-            {aiModels.data?.discovered && (
-              <span className="text-xs text-muted">{aiModels.data.models.length} modelos disponíveis</span>
-            )}
-            {aiModels.data && !aiModels.data.discovered && (
-              <span className="text-xs text-muted">o provedor não listou modelos; digite o nome acima</span>
-            )}
-          </div>
-          {aiModels.data?.discovered && (
-            <div className="flex flex-wrap gap-1.5">
-              {aiModels.data.models.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={m === ai.model ? 'badge badge-accent' : 'badge badge-neutral'}
-                  onClick={() => setAi((prev) => ({ ...prev, model: m }))}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          )}
-          <Field label="Chave da API">
-            <Input
-              type="password"
-              autoComplete="off"
-              placeholder={aiSettings.data?.configured ? 'Deixe vazio para manter a atual' : 'sk-...'}
-              value={ai.apiKey}
-              onChange={(e) => setAi({ ...ai, apiKey: e.target.value })}
-            />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <button className="btn-primary" type="submit" disabled={saveAi.isPending}>
-              Salvar provedor
-            </button>
-            <button
-              className="btn-ghost"
-              type="button"
-              onClick={() => testAi.mutate()}
-              disabled={testAi.isPending}
-            >
-              {testAi.isPending ? 'Testando...' : 'Testar conexão'}
-            </button>
+        </div>
+        <button className="btn-primary" disabled={save.isPending || model === settings.data?.model}>Salvar modelo</button>
+        <button type="button" className="btn" onClick={() => runTest.mutate()} disabled={runTest.isPending}>{runTest.isPending ? 'Testando…' : 'Testar conexão'}</button>
+      </form>
+      {test && <p role="status" className={clsx('mt-3 font-semibold', test.ok ? 'text-success' : 'text-danger')}>{test.message}</p>}
+    </Card>
+  );
+}
+
+function PrivacyTab() {
+  const { notify } = useToast();
+  const { logout } = useAuth();
+  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState('');
+  const exportData = useMutation({
+    mutationFn: () => usersApi.exportData(),
+    onSuccess: ({ data }) => downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'investia-dados.json'),
+    onError: (e) => notify('error', problemDetailMessage(e)),
+  });
+  const remove = useMutation({
+    mutationFn: () => usersApi.deleteAccount(),
+    onSuccess: () => { notify('success', 'Conta excluída'); logout(); },
+    onError: (e) => notify('error', problemDetailMessage(e)),
+  });
+  return (
+    <>
+      <Card title="Seus dados (LGPD)">
+        <div className="flex flex-wrap items-center gap-4">
+          <p className="flex-1 min-w-56">Baixe tudo o que o InvestIA guarda sobre você, em um arquivo JSON.</p>
+          <button type="button" className="btn" onClick={() => exportData.mutate()} disabled={exportData.isPending}><Download aria-hidden /> Exportar meus dados</button>
+        </div>
+      </Card>
+      <Card title="Excluir conta">
+        <div className="flex flex-wrap items-center gap-4">
+          <p className="flex-1 min-w-56">Apaga sua conta e todos os lançamentos, metas e operações. Não dá para desfazer.</p>
+          <button type="button" className="btn-danger" onClick={() => { setTyped(''); setConfirming(true); }}>Excluir minha conta</button>
+        </div>
+      </Card>
+      <Modal open={confirming} title="Excluir sua conta?" onClose={() => setConfirming(false)}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (typed === 'EXCLUIR') remove.mutate(); }}>
+          <p>Todos os seus dados serão apagados de forma permanente. Se quiser uma cópia, exporte antes.</p>
+          <Field label="Digite EXCLUIR para confirmar"><Input autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} /></Field>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="btn" onClick={() => setConfirming(false)}>Manter minha conta</button>
+            <button className="btn-danger" disabled={typed !== 'EXCLUIR' || remove.isPending}>{remove.isPending ? 'Excluindo…' : 'Excluir tudo'}</button>
           </div>
         </form>
-        {aiTest && (
-          <p className={aiTest.ok ? 'text-xs text-success mt-2' : 'text-xs text-danger mt-2'}>
-            {aiTest.message}
-          </p>
-        )}
-      </Card>
-
-      <Card title="Privacidade (LGPD)">
-        <div className="flex flex-wrap gap-2">
-          <button className="btn-ghost" onClick={exportData}>Exportar meus dados</button>
-          <button className="btn-ghost text-danger" onClick={deleteAccount}>Excluir minha conta</button>
-        </div>
-      </Card>
-    </div>
+      </Modal>
+    </>
   );
 }

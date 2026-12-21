@@ -1,147 +1,221 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import {
-  ArrowDownToLine,
-  CalendarDays,
-  Coins,
-  Flag,
-  Flame,
-  Home,
-  MessageSquare,
-  Moon,
-  ReceiptText,
-  Settings,
-  Sun,
-  Target,
-  TrendingUp,
-} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Logout, Menu, Moon, Plus, Sun } from 'pixelarticons/react';
+import { clsx } from 'clsx';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useGame } from '../../hooks/useGame';
-import { clsx } from 'clsx';
+import { useExperience } from '../../hooks/useExperience';
+import { usePlan } from '../../hooks/usePlan';
+import { AssistantProvider, useAssistant } from '../assistant/AssistantContext';
+import { Icon } from '../pixel/Sprite';
+import { useToast } from '../ui/Toast';
+import { useDialog } from '../ui/Form';
+import { NAV, NAV_GROUPS, type NavItem } from './nav';
+import { QuickLauncher } from './QuickLauncher';
 
-const NAV = [
-  { to: '/', label: 'Início', icon: Home },
-  { to: '/chat', label: 'Copiloto', icon: MessageSquare },
-  { to: '/transactions', label: 'Entradas', icon: ArrowDownToLine },
-  { to: '/planning', label: 'Planejamento', icon: CalendarDays },
-  { to: '/goals', label: 'Metas', icon: Flag },
-  { to: '/budget', label: 'Orçamento', icon: Target },
-  { to: '/portfolio', label: 'Carteira', icon: TrendingUp },
-  { to: '/earnings', label: 'Proventos', icon: Coins },
-  { to: '/reports', label: 'Relatórios', icon: ReceiptText },
-  { to: '/settings', label: 'Ajustes', icon: Settings },
-];
+const TABS = ['/app', '/app/transactions', '/app/planning'];
 
 export function AppShell() {
+  return (
+    <AssistantProvider>
+      <Shell />
+    </AssistantProvider>
+  );
+}
+
+function Shell() {
   const { profile, logout } = useAuth();
   const { theme, toggle } = useTheme();
-  const { level, xp, streak } = useGame();
+  const { isAdvanced } = useExperience();
+  const { plan, isPro } = usePlan();
+  const { pathname } = useLocation();
+  const { ask } = useAssistant();
+  const [launcher, setLauncher] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const closeLauncher = useCallback(() => setLauncher(false), []);
+  useDialog(menuRef, menu, () => setMenu(false));
+
+  // No modo básico a navegação fica restrita ao controle de gastos.
+  const nav = NAV.filter((item) => !item.advancedOnly || isAdvanced);
+  const tabs = nav.filter((n) => TABS.includes(n.to));
+
+  useEffect(() => {
+    setMenu(false);
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setLauncher((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
-    <div className="flex min-h-screen">
-      {/* Sidebar */}
-      <aside
-        className="hidden md:flex flex-col border-r border-line bg-card shrink-0"
-        style={{ width: 'var(--sidebar-w)' }}
-      >
-        <div
-          className="flex items-center gap-2.5 px-4 border-b border-line"
-          style={{ height: 'var(--header-h)' }}
-        >
-          <span className="w-9 h-9 rounded-chip bg-accent text-accent-ink flex items-center justify-center font-bold text-sm">
-            IA
-          </span>
-          <div className="min-w-0">
-            <p className="display text-[15px] leading-none">InvestIA</p>
-            <p className="text-[11px] text-muted mt-1 truncate">Finanças e investimentos</p>
-          </div>
-        </div>
+    <div className="flex min-h-dvh">
+      <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:top-2 focus:left-2 focus:bg-card focus:p-3">
+        Pular para o conteúdo
+      </a>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              className={({ isActive }) => clsx('nav-item', isActive && 'nav-item-active')}
-            >
-              <item.icon size={16} aria-hidden className="shrink-0" />
-              {item.label}
-            </NavLink>
-          ))}
+      {/* Barra lateral */}
+      <aside className="rail hidden md:flex flex-col shrink-0 sticky top-0 h-dvh" style={{ width: 'var(--rail-w)' }}>
+        <Link to="/app" className="flex items-center gap-3 px-5" style={{ height: 'var(--header-h)' }}>
+          <Icon name="logo" size={32} />
+          <span className="display text-2xl text-white">InvestIA</span>
+        </Link>
+        <nav aria-label="Principal" className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
+          <NavGroups nav={nav} />
         </nav>
-
-        {/* Progresso */}
-        <div className="p-3 border-t border-line">
-          <div className="rounded-chip bg-card-2 p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-semibold text-muted uppercase tracking-wider">
-                Nível {level.level}
-              </span>
-              {streak > 0 && (
-                <span className="badge-warning" title={`${streak} dia(s) seguidos`}>
-                  <Flame size={12} aria-hidden /> <span className="num">{streak}</span>
-                </span>
-              )}
-            </div>
-            <div className="xp-track">
-              <div className="xp-fill" style={{ width: `${level.progressPct}%` }} />
-            </div>
-            <p className="text-[11px] text-muted mt-2">
-              <span className="num text-content">{level.xpIntoLevel}</span> /{' '}
-              <span className="num">{level.xpForNext}</span> XP · {level.title}
-            </p>
-            <p className="text-[11px] text-muted">
-              Total <span className="num text-content">{xp}</span> XP
-            </p>
-          </div>
+        <div className="px-3 py-3 border-t-2 border-white/10">
+          <Link to="/app/settings?aba=plano" className="rail-item py-1">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-white">{profile?.fullName ?? 'Minha conta'}</span>
+              <span className="block text-sm font-normal">Plano {isPro ? plan?.label ?? 'Pro' : 'Gratuito'}</span>
+            </span>
+          </Link>
+          <button type="button" className="rail-item w-full" onClick={logout}><Logout aria-hidden /> Sair</button>
         </div>
       </aside>
 
-      {/* Conteúdo */}
       <div className="flex-1 flex flex-col min-w-0">
         <header
-          className="flex items-center justify-between gap-2 px-4 md:px-6 border-b border-line bg-card sticky top-0 z-30"
+          className="sticky top-0 z-30 bg-card border-b-2 border-line flex items-center gap-2 px-3 md:px-6"
           style={{ height: 'var(--header-h)' }}
         >
-          <div className="md:hidden display text-[15px]">InvestIA</div>
-          <div className="hidden md:block min-w-0">
-            <p className="eyebrow">Olá</p>
-            <p className="text-sm font-semibold truncate">{profile?.fullName ?? 'Investidor'}</p>
-          </div>
+          <Link to="/app" className="md:hidden shrink-0" aria-label="InvestIA, ir para o início"><Icon name="logo" size={32} /></Link>
+          <LevelHud />
           <div className="flex-1" />
-          <span className="hidden sm:inline-flex badge-accent">
-            Nível <span className="num">{level.level}</span>
-          </span>
-          <button className="btn-ghost px-3" onClick={toggle} aria-label="Alternar tema">
-            {theme === 'dark' ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}
+          <button
+            type="button"
+            className="btn-quiet !px-2"
+            onClick={toggle}
+            aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}
+            title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+          >
+            {theme === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />}
           </button>
-          <button className="btn-ghost" onClick={logout}>Sair</button>
+          <button type="button" className="btn max-sm:!px-2" onClick={() => ask()} aria-label="Abrir o assistente">
+            <Icon name="robot" size={24} /> <span className="hidden lg:inline">Assistente</span>
+          </button>
+          <button type="button" className="btn-primary max-md:!hidden" onClick={() => setLauncher(true)} title="Lançar (Ctrl+K)">
+            <Plus aria-hidden /> Lançar
+            <kbd className="hidden lg:inline text-xs font-semibold">Ctrl K</kbd>
+          </button>
         </header>
 
-        {/* Navegação mobile */}
-        <nav className="md:hidden flex overflow-x-auto border-b border-line bg-card px-2 gap-1">
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              className={({ isActive }) =>
-                clsx(
-                  'px-3 py-2 text-xs whitespace-nowrap rounded-chip my-1',
-                  isActive ? 'bg-active text-accent font-semibold' : 'text-muted',
-                )
-              }
-            >
-              <item.icon size={14} aria-hidden className="inline" /> {item.label}
-            </NavLink>
-          ))}
-        </nav>
-
-        <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">
-          <Outlet />
+        <main id="conteudo" className="flex-1 w-full max-w-[1240px] mx-auto p-3 sm:p-5 md:p-6 pb-28 md:pb-12">
+          <ErrorBoundary key={pathname}><Outlet /></ErrorBoundary>
         </main>
       </div>
+
+      {/* Barra inferior no celular */}
+      <nav aria-label="Principal" className="rail md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 items-stretch pb-[env(safe-area-inset-bottom)]">
+        {tabs.slice(0, 2).map((item) => <Tab key={item.to} item={item} />)}
+        <button type="button" onClick={() => setLauncher(true)} className="flex flex-col items-center justify-end gap-1 pb-2 text-xs font-semibold text-white">
+          <span className="btn-primary !px-3 -mt-5"><Plus aria-hidden /></span>
+          Lançar
+        </button>
+        {tabs.slice(2).map((item) => <Tab key={item.to} item={item} />)}
+        <button type="button" onClick={() => setMenu(true)} aria-expanded={menu} className="flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-semibold">
+          <Menu width={32} height={32} aria-hidden /> Mais
+        </button>
+      </nav>
+
+      {menu && (
+        <div className="overlay md:hidden flex items-end" onMouseDown={(e) => { if (e.target === e.currentTarget) setMenu(false); }}>
+          <div ref={menuRef} role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1} className="rail modal-in w-full max-h-[85dvh] overflow-y-auto p-4 space-y-5 outline-none">
+            <nav aria-label="Todas as páginas" className="space-y-5"><NavGroups nav={nav} /></nav>
+            <div className="border-t-2 border-white/10 pt-3">
+              <button type="button" className="rail-item w-full" onClick={logout}><Logout aria-hidden /> Sair</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <QuickLauncher open={launcher} onClose={closeLauncher} />
+    </div>
+  );
+}
+
+function NavGroups({ nav }: { nav: NavItem[] }) {
+  return (
+    <>
+      {NAV_GROUPS.map((group) => {
+        const items = nav.filter((n) => n.group === group.id);
+        if (!items.length) return null;
+        return (
+          <div key={group.id}>
+            <p className="px-3 pb-1 text-sm">{group.label}</p>
+            {items.map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.to === '/app'} className="rail-item">
+                <Icon name={item.icon} size={24} />
+                {item.label}
+              </NavLink>
+            ))}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function Tab({ item }: { item: NavItem }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.to === '/app'}
+      className={({ isActive }) => clsx('flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-semibold min-w-0', isActive && 'bg-coin text-coin-ink')}
+    >
+      <Icon name={item.icon} size={32} />
+      <span className="max-w-full truncate">{item.label === 'Planejamento' ? 'Planejar' : item.label}</span>
+    </NavLink>
+  );
+}
+
+/** Nível, XP e sequência: sempre visíveis, como o placar de um jogo. */
+function LevelHud() {
+  const { level, xp, streak, loading } = useGame();
+  const { notify } = useToast();
+  const previous = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (loading) return;
+    if (previous.current !== null && level.level > previous.current) {
+      notify('info', `Nível ${level.level}: agora você é ${level.title}`);
+    }
+    previous.current = level.level;
+  }, [level.level, level.title, loading, notify]);
+
+  const filled = Math.round(level.progressPct / 10);
+  return (
+    <div
+      className="flex items-center gap-3 min-w-0"
+      title={`${xp} XP no total. Faltam ${level.xpForNext - level.xpIntoLevel} XP para o nível ${level.level + 1}.`}
+    >
+      <Icon name="star" size={32} className="hidden sm:block" />
+      <div className="min-w-0">
+        <p className="text-sm leading-tight truncate">
+          <strong>Nível {level.level}</strong> <span className="hidden lg:inline">{level.title}</span>
+          <span className="num text-muted"> {level.xpIntoLevel}/{level.xpForNext} XP</span>
+        </p>
+        <div className="mt-1 flex gap-[2px] w-32 sm:w-40" aria-hidden>
+          {Array.from({ length: 10 }, (_, i) => (
+            <span key={i} className="h-2 flex-1" style={{ background: i < filled ? 'var(--coin-lo)' : 'var(--line)' }} />
+          ))}
+        </div>
+      </div>
+      {streak > 0 && (
+        <span className="flex items-center gap-1 figure text-xl" title={`${streak} ${streak === 1 ? 'dia' : 'dias seguidos'} com lançamento`}>
+          <Icon name="flame" size={24} /> {streak}<span className="sr-only"> dias de sequência</span>
+        </span>
+      )}
     </div>
   );
 }

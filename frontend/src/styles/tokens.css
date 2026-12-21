@@ -1,116 +1,110 @@
 /* ============================================================
    InvestIA — Design tokens
-   Estrutura inspirada no Nexo: escada de superfícies (page < card <
-   card-2 < active), raios 8/12/16/22, tipografia display + mono para
-   números, botões pill. Acento roxo (lavanda) em ambos os temas.
-   Nenhuma cor hardcoded nas telas: tudo vem daqui.
+   Mundo: uma vila em pixel art onde o dinheiro cresce. De dia no tema
+   claro, de noite no escuro. A cor da moeda (--coin) é a ação principal;
+   o azul (--accent) marca links e seleção. Nenhuma cor é escrita direto
+   nas telas: tudo vem daqui (sprites usam a paleta de lib/pixel/painter).
    ============================================================ */
 :root {
-  /* ---- Superfícies (claro) ---- */
-  --page: #f7f5ff;
-  --page-2: #efeaff;
-  --card: #ffffff;
-  --card-2: #f4f1fd;
-  --line: #e6e1f5;
-  --line-strong: #d5cdee;
-  --active: #ece6ff;
-  --overlay: rgb(23 20 31 / 0.55);
+  /* ---- Superfícies (dia) ---- */
+  --page: #deecf1;
+  --card: #fbfeff;
+  --card-2: #eaf3f7;
+  --line: #bcd2dd;
+  --line-strong: #6f8ea3;
+  --active: #d5e7f7;
+  --overlay: rgb(16 32 51 / 0.6);
+
+  /* ---- Barra lateral ---- */
+  --rail: #17324d;
+  --rail-2: #214563;
+  --rail-text: #cfe2ef;
+  --rail-ink: #ffffff;
 
   /* ---- Texto ---- */
-  --content: #17141f;
-  --muted: #6f6a80;
-  --inverse: #17141f;
-  --inverse-text: #f7f5ff;
+  --content: #16283a;
+  --muted: #4b6476;
 
-  /* ---- Acento ---- */
-  --accent: #6d4ae0;
-  --accent-2: #7c5cf0;
-  --accent-strong: #5a37cc;
-  --accent-soft: #ece6ff;
-  --accent-ink: #ffffff;
-  --accent-border: color-mix(in srgb, #6d4ae0 34%, transparent);
+  /* ---- Ação e seleção ---- */
+  --coin: #ffc53d;
+  --coin-hi: #ffdc85;
+  --coin-lo: #d98a1f;
+  --coin-ink: #2a1b06;
+  --accent: #1c5aa6;
+  --accent-soft: #d5e7f7;
 
   /* ---- Semânticos ---- */
-  --success: #0f9d76;
-  --success-soft: #e2f7f0;
-  --danger: #d93a56;
-  --danger-soft: #fdeaee;
-  --warning: #b8790a;
-  --warning-soft: #fdf3e0;
-  --info: #3b6fd4;
-  --info-soft: #e8effc;
+  --success: #1a7040;
+  --success-soft: #d3f0da;
+  --danger: #b8283f;
+  --danger-soft: #fbdfe1;
+  --warning: #8a4f00;
+  --warning-soft: #ffecc2;
 
-  /* ---- Gradientes ---- */
-  --gradient-hero: linear-gradient(135deg, #5a37cc 0%, #7c5cf0 52%, #a78bfa 100%);
-  --gradient-xp: linear-gradient(90deg, #6d4ae0, #b794f6);
+  /* ---- Séries de gráfico ---- */
+  --c1: #2f7fd1;
+  --c2: #e08a1e;
+  --c3: #2f9a57;
+  --c4: #c2477f;
+  --c5: #7a5bc7;
+  --c6: #5f7d90;
 
-  /* ---- Raios ---- */
-  --r-sm: 8px;
-  --r: 12px;
-  --r-lg: 16px;
-  --r-xl: 22px;
-  --radius: var(--r-lg);
-  --radius-sm: var(--r);
+  /* ---- Céu da vila ---- */
+  --sky-1: #8fd3f0;
+  --sky-2: #b5e3f4;
+  --sky-3: #d9f1f5;
+  --sky-ink: #16283a;
 
-  /* ---- Sombras ---- */
-  --shadow-sm: 0 1px 2px rgb(76 45 145 / 0.06);
-  --shadow: 0 1px 2px rgb(76 45 145 / 0.06), 0 10px 28px -18px rgb(76 45 145 / 0.28);
-  --shadow-lg: 0 2px 6px rgb(76 45 145 / 0.08), 0 28px 64px -28px rgb(76 45 145 / 0.34);
-  --shadow-lift: var(--shadow-lg);
+  /* ---- Pixel ---- */
+  --px: 2px;
+  --frame: var(--line);
 
   /* ---- Tipografia ---- */
-  --font: 'Instrument Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-display: 'Bricolage Grotesque', 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  --font: 'Atkinson Hyperlegible Next Variable', 'Segoe UI', sans-serif;
+  --font-pixel: 'Jersey 15', 'Atkinson Hyperlegible Next Variable', sans-serif;
 
   /* ---- Layout ---- */
-  --sidebar-w: 264px;
-  --header-h: 76px;
+  --rail-w: 232px;
+  --header-h: 64px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
-  /* ---- Superfícies (escuro) ---- */
-  --page: #0d0b14;
-  --page-2: #12101c;
-  --card: #16131f;
-  --card-2: #1e1a2b;
-  --line: #262133;
-  --line-strong: #352e47;
-  --active: #241f33;
-  --overlay: rgb(0 0 0 / 0.7);
+  --page: #0d1929;
+  --card: #15263a;
+  --card-2: #1d324a;
+  --line: #2f4a66;
+  --line-strong: #6b8bab;
+  --active: #1f4062;
+  --overlay: rgb(3 9 17 / 0.74);
 
-  /* ---- Texto ---- */
-  --content: #f2eefb;
-  --muted: #9a93ad;
-  --inverse: #f2eefb;
-  --inverse-text: #0d0b14;
+  --rail: #091321;
+  --rail-2: #162a41;
+  --rail-text: #a9c2d8;
+  --rail-ink: #ffffff;
 
-  /* ---- Acento ---- */
-  --accent: #a78bfa;
-  --accent-2: #8b5cf6;
-  --accent-strong: #c4b5fd;
-  --accent-soft: #241d3d;
-  --accent-ink: #120c22;
-  --accent-border: color-mix(in srgb, #a78bfa 36%, transparent);
+  --content: #e9f2f9;
+  --muted: #9db4c8;
 
-  /* ---- Semânticos ---- */
-  --success: #34d399;
-  --success-soft: #17392f;
-  --danger: #fb7185;
-  --danger-soft: #3d1c26;
-  --warning: #fbbf24;
-  --warning-soft: #3a2c12;
-  --info: #93aeff;
-  --info-soft: #1b2340;
+  --accent: #8cc8ff;
+  --accent-soft: #1f4062;
 
-  /* ---- Gradientes ---- */
-  --gradient-hero: linear-gradient(135deg, #4c2fa8 0%, #6d4ae0 52%, #a78bfa 100%);
-  --gradient-xp: linear-gradient(90deg, #8b5cf6, #c4b5fd);
+  --success: #79da93;
+  --success-soft: #17402f;
+  --danger: #ff909b;
+  --danger-soft: #4a1f2d;
+  --warning: #ffc969;
+  --warning-soft: #453315;
 
-  /* ---- Sombras ---- */
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.5);
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.45), 0 14px 32px -20px rgb(0 0 0 / 0.9);
-  --shadow-lg: 0 2px 6px rgb(0 0 0 / 0.5), 0 32px 80px -28px rgb(0 0 0 / 1);
-  --shadow-lift: var(--shadow-lg);
+  --c1: #5aa2ea;
+  --c2: #e99a3a;
+  --c3: #4db877;
+  --c4: #e0699c;
+  --c5: #a088ea;
+  --c6: #8aa5b8;
+
+  --sky-1: #14213f;
+  --sky-2: #1d3157;
+  --sky-3: #2b4670;
+  --sky-ink: #f1f7fc;
 }

@@ -1,6 +1,6 @@
 # InvestIA — Finanças pessoais e investimentos (Brasil)
 
-Sistema modular de finanças pessoais e carteira de investimentos, com copiloto de IA que
+Sistema modular de finanças pessoais e carteira de investimentos, com assistente de IA que
 responde **apenas com números calculados a partir dos seus dados**.
 
 - **Backend:** Java 21 · Spring Boot 3.3 · PostgreSQL 16 · Redis 7 · Flyway · JWT
@@ -49,7 +49,7 @@ Variáveis de ambiente principais (backend):
 | `JWT_REFRESH_TTL_DAYS` | `30` | Validade do refresh token |
 | `AI_PROVIDER_URL` / `AI_PROVIDER_KEY` | vazio | LLM opcional (só redige texto) |
 
-> O copiloto funciona **sem** LLM: as respostas numéricas vêm de consultas ao banco e o LLM,
+> O assistente funciona **sem** LLM: as respostas numéricas vêm de consultas ao banco e o LLM,
 > quando configurado, apenas reformula a frase.
 
 ---
@@ -68,7 +68,7 @@ Variáveis de ambiente principais (backend):
 | `goals` | Metas, aportes, aporte necessário (PMT), simulador com IPCA |
 | `analytics` | Sumário, score de saúde, volatilidade, drawdown, Sharpe, beta, benchmarks |
 | `tax` | Isenção R$ 20k, 15%/20% day trade, renda fixa regressiva, come-cotas, DARF |
-| `ai` | Copiloto, categorização por regras, alertas |
+| `ai` | Assistente, categorização por regras, alertas |
 
 ### Comunicação entre módulos
 
@@ -135,13 +135,20 @@ docker-compose.yml
 
 ---
 
-## 8. Gamificação e design (v2)
+## 8. Gamificação e design (v3, vila em pixel art)
 
-A interface foi reformulada com identidade roxa (lavanda) e mecânicas de progressão.
+O painel é uma vila em pixel art montada com os dados reais: a casa é o planejamento (caixa de
+correio levantada quando há conta a pagar), a barraca são as entradas, cada planta é uma meta que
+cresce com os aportes e o prédio é a carteira. Todo prédio leva à tela correspondente. No modo
+básico, metas e carteira aparecem como um terreno a ativar.
 
-**Design tokens** (`frontend/src/styles/tokens.css`): paleta clara `#f7f5ff` / `#7c5cf0` e escura
-`#14102a` / `#a78bfa`. Nenhuma cor é escrita direto nas telas — tudo passa por variáveis CSS,
-então os dois temas acompanham qualquer componente novo.
+**Design tokens** (`frontend/src/styles/tokens.css`): tema claro é dia, tema escuro é noite. Amarelo
+moeda marca a ação principal e azul marca links e seleção. Cores de interface passam por variáveis CSS.
+
+**Pixel art** (`frontend/src/lib/pixel/`): ícones e cenários são desenhados em código, sem arquivos
+de imagem. Para criar um ícone, acrescente uma grade 16×16 em `icons.ts` e use `<Icon name="…" />`.
+
+**Atalhos**: `Ctrl+K` abre "Lançar"; `?novo=1` abre o formulário da tela e `?aba=` escolhe a aba.
 
 **Progressão** (`frontend/src/lib/gamification.ts`): XP, nível, sequência de dias, conquistas e
 missões são **derivados de dados reais**, sem estado paralelo no banco.
@@ -161,15 +168,15 @@ Cada nível custa `100 × nível` de XP. A sequência (`streak`) conta dias cons
 lançamento, começando hoje ou ontem. Nove conquistas cobrem do primeiro lançamento à
 conclusão de meta e score acima de 80.
 
-**Seleção de metas** (`/goals`): catálogo com oito objetivos prontos (reserva, viagem, imóvel,
+**Seleção de metas** (`/app/goals`): catálogo com oito objetivos prontos (reserva, viagem, imóvel,
 aposentadoria, carro, educação, casamento, liberdade financeira). O usuário seleciona vários,
 ajusta o valor-alvo de cada um e cria todos de uma vez.
 
 ---
 
-## 9. Copiloto IA e provedores
+## 9. Assistente IA e provedores
 
-O copiloto (`/chat`) é um agente com tool calling: o modelo escolhe entre nove ferramentas
+O assistente (`/chat`) é um agente com tool calling: o modelo escolhe entre nove ferramentas
 (`create_expense`, `create_income`, `create_planned_expense`, `create_goal`, `contribute_goal`,
 `mark_planned_paid`, `summary`, `list_goals`, `list_accounts`), recebe os resultados reais e só
 então redige a resposta. Nenhum número é inventado pelo modelo.
@@ -180,36 +187,49 @@ Qualquer endpoint compatível com `POST /v1/chat/completions` e `GET /v1/models`
 
 | Preset | Base URL | Modelo padrão |
 |---|---|---|
-| OmniBridge (Gemini) | `http://host.docker.internal:8000/v1` | `gemini-3.6-flash` |
+| **DeepSeek** (padrão) | `https://api.deepseek.com/v1` | `deepseek-flash` |
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Google AI Studio | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` |
 | Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
 | Ollama (local) | `http://host.docker.internal:11434/v1` | `llama3.1` |
 
 A configuração fica em **Ajustes → Inteligência artificial**, por usuário, com precedência sobre
 as variáveis de ambiente. A chave é gravada no banco e devolvida sempre mascarada (`••••1234`).
 
-### OmniBridge (Gemini sem custo por token)
+### DeepSeek (padrão de produção)
 
-O [OmniBridge](https://github.com/exelite-dev/Free-Gemini-pro-API) é um proxy auto-hospedado que
-traduz sessões web do Gemini para o formato OpenAI, com tool calling e `reasoning_content`.
+O `deepseek-flash` é o modelo mais barato da plataforma e o padrão do InvestIA. Preços oficiais
+por 1M de tokens (novembro/2026):
+
+| Uso | Fora de pico | Pico |
+|---|---|---|
+| Entrada (cache hit) | US$ 0,003 | US$ 0,006 |
+| Entrada (cache miss) | US$ 0,15 | US$ 0,30 |
+| Saída | US$ 0,60 | US$ 1,20 |
+
+Pico: 01h–04h e 06h–10h UTC, de segunda a sexta. Fora disso, metade do preço. O cache de contexto
+é automático — manter o system prompt no início da requisição já garante o acerto de cache.
+
+Para configurar:
+
+1. Gere uma chave em [platform.deepseek.com](https://platform.deepseek.com/api_keys).
+2. Em **Ajustes → Inteligência artificial**, clique no preset **DeepSeek**, cole a chave e salve.
+3. Clique em **Testar conexão** — deve responder "Conexão com deepseek-flash funcionando".
+
+Ou por ambiente, sem tocar na UI:
 
 ```bash
-git clone https://github.com/exelite-dev/Free-Gemini-pro-API
-cd Free-Gemini-pro-API
-cp .env.example .env          # defina ADMIN_PASSWORD e ADMIN_SECRET_KEY
-docker compose up -d          # sobe em http://localhost:8000
+AI_API_KEY=sk-...
+AI_BASE_URL=https://api.deepseek.com/v1
+AI_MODEL=deepseek-flash
 ```
-
-Depois, em `http://localhost:8000/admin`: cadastre a conta Gemini (cookies `__Secure-1PSID` e
-`__Secure-1PSIDTS`) e gere uma chave `sk-omni-...`. No InvestIA, use o preset **OmniBridge (Gemini)**,
-cole a chave e clique em **Buscar modelos do provedor** para escolher entre os modelos listados.
 
 Detalhes de implementação:
 
 - `LlmConfig.normalizedBaseUrl()` completa o `/v1` quando a URL vem sem versão
-  (`http://localhost:8000` → `http://localhost:8000/v1`), evitando 404.
+  (`https://api.deepseek.com` → `https://api.deepseek.com/v1`), evitando 404.
 - `OpenAiCompatibleLlmClient.models()` consome `GET /v1/models` e alimenta os chips de modelo na UI.
 - `parse()` aceita `content` como texto, nulo ou lista de partes e cai para `reasoning_content`
   quando o provedor devolve o texto apenas no fluxo de raciocínio.
-- Sem chave configurada, o copiloto continua funcionando no modo determinístico em pt-BR.
+- Sem chave configurada, o assistente continua funcionando no modo determinístico em pt-BR.
 

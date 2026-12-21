@@ -62,3 +62,27 @@ export const PLANNING_STATUS_LABELS: Record<string, string> = {
   PLANNED: 'Previsto',
   PAID: 'Pago',
 };
+
+export const ASSET_TYPE_LABELS: Record<string, string> = {
+  ACAO: 'Ações',
+  FII: 'FIIs e Fiagros',
+  ETF: 'ETFs',
+  TESOURO_DIRETO: 'Tesouro Direto',
+  CDB: 'CDB',
+  LCI_LCA: 'LCI e LCA',
+  DEBENTURE: 'Debêntures',
+  FUNDO: 'Fundos',
+  PREVIDENCIA: 'Previdência',
+  CRIPTO: 'Cripto',
+  INDICE: 'Índices',
+};
+
+export const assetTypeLabel = (type: string) => ASSET_TYPE_LABELS[type] ?? type;
+
+/** Mesmos valores do enum DividendType do backend. */
+export const DIVIDEND_TYPE_LABELS: Record<string, string> = {
+  DIVIDENDO: 'Dividendo',
+  JCP: 'JCP',
+  RENDIMENTO_FII: 'Rendimento de FII',
+  CUPOM: 'Cupom',
+};

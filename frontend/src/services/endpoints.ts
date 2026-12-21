@@ -1,14 +1,13 @@
 import { api } from './api';
 import type {
-  Account, Allocation, Asset, Budget, Category, CreditCard, Darf, Dividend, EarningsSummary, Goal,
-  HealthScore, Insight, PlannedExpense, PlanningSummary, Position, Profile, RebalanceItem,
+  Account, AllocationReport, Asset, Breakdown, Category, CreditCard, Darf, Dividend, EarningsSummary, Goal,
+  HealthScore, Insight, PlannedExpense, PlanningSummary, PlanId, PlanInfo, Position, Profile,
   Simulation, Summary, TokenPair, Transaction, TransactionPage,
 } from '../types';
 
 export const authApi = {
   login: (body: { email: string; password: string }) => api.post<TokenPair>('/auth/login', body),
-  register: (body: { email: string; password: string; fullName: string; acceptTerms: boolean }) =>
-    api.post('/auth/register', body),
+  register: (body: Record<string, unknown>) => api.post('/auth/register', body),
   refresh: (refreshToken: string) => api.post<TokenPair>('/auth/refresh', { refreshToken }),
   logout: (refreshToken: string) => api.post('/auth/logout', { refreshToken }),
 };
@@ -20,6 +19,11 @@ export const usersApi = {
     api.post('/users/me/password', body),
   exportData: () => api.get('/users/me/export'),
   deleteAccount: () => api.delete('/users/me'),
+};
+
+export const planApi = {
+  current: () => api.get<PlanInfo>('/plan'),
+  change: (body: { plan: PlanId; months?: number }) => api.put<PlanInfo>('/plan', body),
 };
 
 export const accountsApi = {
@@ -38,6 +42,8 @@ export const categoriesApi = {
 export const transactionsApi = {
   list: (page = 0, size = 20) =>
     api.get<TransactionPage>('/transactions', { params: { page, size } }),
+  period: (start: string, end: string) =>
+    api.get<Transaction[]>('/transactions/period', { params: { start, end } }),
   create: (body: Record<string, unknown>) => api.post<Transaction>('/transactions', body),
   remove: (id: string) => api.delete(`/transactions/${id}`),
 };
@@ -47,25 +53,44 @@ export const planningApi = {
     api.get<PlannedExpense[]>('/planning', { params: { year, month } }),
   summary: (year: number, month: number) =>
     api.get<PlanningSummary>('/planning/summary', { params: { year, month } }),
-  create: (body: Record<string, unknown>) => api.post<PlannedExpense>('/planning', body),
+  create: (body: Record<string, unknown>) => api.post<PlannedExpense[]>('/planning', body),
   update: (id: string, body: Record<string, unknown>) => api.put<PlannedExpense>(`/planning/${id}`, body),
   togglePaid: (id: string) => api.patch<PlannedExpense>(`/planning/${id}/paid`),
   remove: (id: string) => api.delete(`/planning/${id}`),
 };
 
-export const budgetsApi = {  get: (year: number, month: number) => api.get<Budget>(`/budgets/${year}/${month}`),
-  save: (year: number, month: number, items: { categoryId: string; limitAmount: string }[]) =>
-    api.put<Budget>(`/budgets/${year}/${month}`, { items }),
-};
-
 export const portfolioApi = {
   assets: () => api.get<Asset[]>('/portfolio/assets'),
   createAsset: (body: Record<string, unknown>) => api.post<Asset>('/portfolio/assets', body),
+  searchAssets: (query: string, type: 'ACAO' | 'FII') =>
+    api.get<{ ticker: string; name: string; type: 'ACAO' | 'FII'; subType: string; price: number | null; source: string }[]>(
+      '/portfolio/assets/search', { params: { query, type } },
+    ),
   positions: () => api.get<Position[]>('/portfolio/positions'),
+  dividendEstimate: () => api.get<{
+    estimatedMonthlyTotal: number;
+    basis: string;
+    isEstimate: boolean;
+    positions: {
+      assetId: string;
+      ticker: string;
+      name: string;
+      type: 'ACAO' | 'FII';
+      quantity: number;
+      lastPaymentDate: string | null;
+      lastPaymentPerUnit: number | null;
+      estimatedMonthly: number | null;
+      source: string | null;
+    }[];
+  }>('/portfolio/dividend-estimate'),
   operations: () => api.get('/portfolio/operations'),
   createOperation: (body: Record<string, unknown>) => api.post('/portfolio/operations', body),
-  allocation: () => api.get<Allocation[]>('/analytics/allocation'),
-  rebalance: () => api.get<RebalanceItem[]>('/analytics/rebalancing'),
+  currentQuote: (ticker: string) => api.get<{ ticker: string; price: number; updatedAt: string; source: string }>('/portfolio/quote', { params: { ticker } }),
+  registerQuote: (assetId: string, body: Record<string, unknown>) => api.post(`/portfolio/assets/${assetId}/quotes`, body),
+  positionsPdf: (type: 'ALL' | 'ACAO' | 'FII') => api.get<Blob>('/portfolio/positions/report', {
+    params: { type }, responseType: 'blob', timeout: 60_000,
+  }),
+  allocation: () => api.get<AllocationReport>('/analytics/allocation'),
 };
 
 export const earningsApi = {
@@ -78,13 +103,26 @@ export const earningsApi = {
 export const goalsApi = {
   list: () => api.get<Goal[]>('/goals'),
   create: (body: Record<string, unknown>) => api.post<Goal>('/goals', body),
+  update: (id: string, body: Record<string, unknown>) => api.put<Goal>(`/goals/${id}`, body),
+  remove: (id: string) => api.delete(`/goals/${id}`),
+  reset: (id: string) => api.post<Goal>(`/goals/${id}/reset`),
   contribute: (id: string, body: { amount: string; date: string; note?: string }) =>
     api.post(`/goals/${id}/contributions`, body),
   simulate: (body: Record<string, unknown>) => api.post<Simulation>('/goals/simulate', body),
 };
 
+export const reportsApi = {
+  expenses: (year: number, month: number, format: 'csv' | 'pdf') =>
+    api.get<Blob>('/reports/expenses', {
+      params: { year, month, format },
+      responseType: 'blob',
+      timeout: 60_000,
+    }),
+};
+
 export const analyticsApi = {
   summary: (year: number, month: number) => api.get<Summary>('/analytics/summary', { params: { year, month } }),
+  breakdown: (year: number, month: number) => api.get<Breakdown>('/analytics/breakdown', { params: { year, month } }),
   health: (year: number, month: number) => api.get<HealthScore>('/analytics/health', { params: { year, month } }),
 };
 
@@ -140,12 +178,21 @@ export const chatApi = {
   },
 };
 
+export interface AiUsageView {
+  usedTokens: number;
+  quotaTokens: number;
+  remainingTokens: number;
+  usedPct: number;
+  period: string;
+}
+
 export interface AiSettings {
   baseUrl: string;
   model: string;
-  apiKeyMasked: string;
   configured: boolean;
-  source: 'user' | 'environment';
+  source: 'platform';
+  models: string[];
+  usage: AiUsageView;
 }
 
 export interface AiTestResult {
@@ -171,10 +218,10 @@ export interface AiModels {
 
 export const aiSettingsApi = {
   get: () => api.get<AiSettings>('/ai/settings'),
-  save: (payload: { baseUrl: string; model: string; apiKey?: string }) =>
-    api.put<AiSettings>('/ai/settings', payload),
+  save: (payload: { model: string }) => api.put<AiSettings>('/ai/settings', payload),
   clear: () => api.delete('/ai/settings'),
   test: () => api.post<AiTestResult>('/ai/settings/test'),
   models: () => api.get<AiModels>('/ai/settings/models'),
   presets: () => api.get<AiPreset[]>('/ai/settings/presets'),
+  usage: () => api.get<AiUsageView>('/ai/settings/usage'),
 };

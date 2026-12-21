@@ -5,18 +5,7 @@
  * cada ponto corresponde a uma ação registrada pelo usuário.
  */
 
-import {
-  Coins,
-  Flag,
-  Flame,
-  FolderOpen,
-  Gem,
-  Sprout,
-  Target,
-  TrendingUp,
-  Trophy,
-  type LucideIcon,
-} from 'lucide-react';
+import type { IconName } from './pixel/icons';
 
 export interface GameSnapshot {
   transactionCount: number;
@@ -44,7 +33,7 @@ export interface Badge {
   id: string;
   label: string;
   description: string;
-  icon: LucideIcon;
+  icon: IconName;
   unlocked: boolean;
 }
 
@@ -128,63 +117,63 @@ export function computeBadges(s: GameSnapshot, streak: number): Badge[] {
       id: 'first-step',
       label: 'Primeiro passo',
       description: 'Registrou a primeira transação',
-      icon: Sprout,
+      icon: 'sprout',
       unlocked: s.transactionCount >= 1,
     },
     {
       id: 'organized',
       label: 'Organizado',
       description: '10 transações registradas',
-      icon: FolderOpen,
+      icon: 'folder',
       unlocked: s.transactionCount >= 10,
     },
     {
       id: 'budgeter',
       label: 'Planejador',
-      description: 'Definiu um orçamento mensal',
-      icon: Target,
+      description: 'Planejou os gastos do mês',
+      icon: 'target',
       unlocked: s.hasBudget,
     },
     {
       id: 'investor',
       label: 'Investidor',
       description: 'Registrou a primeira operação',
-      icon: TrendingUp,
+      icon: 'chart',
       unlocked: s.operationCount >= 1,
     },
     {
       id: 'passive-income',
       label: 'Renda passiva',
       description: 'Recebeu o primeiro provento',
-      icon: Coins,
+      icon: 'coins',
       unlocked: s.dividendCount >= 1,
     },
     {
       id: 'goal-setter',
       label: 'Sonhador',
       description: 'Criou a primeira meta',
-      icon: Flag,
+      icon: 'flag',
       unlocked: s.goalCount >= 1,
     },
     {
       id: 'goal-crusher',
       label: 'Conquistador',
       description: 'Concluiu uma meta',
-      icon: Trophy,
+      icon: 'trophy',
       unlocked: s.completedGoals >= 1,
     },
     {
       id: 'streak-3',
       label: 'Constância',
       description: '3 dias seguidos lançando',
-      icon: Flame,
+      icon: 'flame',
       unlocked: streak >= 3,
     },
     {
       id: 'healthy',
       label: 'Saúde de ferro',
       description: 'Score de saúde acima de 80',
-      icon: Gem,
+      icon: 'gem',
       unlocked: s.healthScore >= 80,
     },
   ];
@@ -199,15 +188,15 @@ export function computeMissions(s: GameSnapshot, todayIso: string): Mission[] {
       description: 'Mantenha a sequência viva',
       xp: 10,
       done: launchedToday,
-      to: '/transactions',
+      to: '/app/transactions',
     },
     {
       id: 'budget',
-      label: 'Defina o orçamento do mês',
-      description: 'Limites por categoria evitam surpresas',
+      label: 'Planeje os gastos do mês',
+      description: 'Cada gasto previsto evita surpresas',
       xp: 40,
       done: s.hasBudget,
-      to: '/budget',
+      to: '/app/planning',
     },
     {
       id: 'goal',
@@ -215,7 +204,7 @@ export function computeMissions(s: GameSnapshot, todayIso: string): Mission[] {
       description: 'Todo plano começa com um alvo',
       xp: 30,
       done: s.goalCount >= 1,
-      to: '/goals',
+      to: '/app/goals',
     },
     {
       id: 'invest',
@@ -223,7 +212,7 @@ export function computeMissions(s: GameSnapshot, todayIso: string): Mission[] {
       description: 'Coloque o dinheiro para trabalhar',
       xp: 20,
       done: s.operationCount >= 1,
-      to: '/portfolio',
+      to: '/app/portfolio',
     },
   ];
 }
