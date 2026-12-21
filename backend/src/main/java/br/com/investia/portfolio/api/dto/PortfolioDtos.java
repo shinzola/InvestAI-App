@@ -60,4 +60,10 @@ public final class PortfolioDtos {
             @NotNull @DecimalMin("0.00000001") BigDecimal price,
             String source) {
     }
+
+    public record QuoteLookupResponse(String ticker, BigDecimal price, String updatedAt, String source) {
+    }
+
+    public record AssetSearchResult(String ticker, String name, String type, String subType, BigDecimal price, String source) {
+    }
 }

@@ -1,5 +1,6 @@
 package br.com.investia.identity.domain;
 
+import br.com.investia.billing.domain.Plan;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -45,6 +46,26 @@ public class User {
 
     @Column(name = "accepted_terms_at")
     private Instant acceptedTermsAt;
+
+    @Column(length = 32)
+    private String phone;
+
+    @Column(name = "birth_date")
+    private java.time.LocalDate birthDate;
+
+    @Column(length = 2)
+    private String country;
+
+    @Column(name = "marketing_opt_in", nullable = false)
+    private boolean marketingOptIn;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private Plan plan = Plan.FREE;
+
+    @Column(name = "plan_expires_at")
+    private Instant planExpiresAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

@@ -34,6 +34,12 @@ public class AnalyticsController {
         return analytics.summary(SecurityUtils.currentUserId(), year, month);
     }
 
+    @Operation(summary = "Desmembramento do mês: metas, carteira e planejamento")
+    @GetMapping("/breakdown")
+    public AnalyticsService.Breakdown breakdown(@RequestParam int year, @RequestParam int month) {
+        return analytics.breakdown(SecurityUtils.currentUserId(), year, month);
+    }
+
     @Operation(summary = "Alocação atual por classe")
     @GetMapping("/allocation")
     public Object allocation() {

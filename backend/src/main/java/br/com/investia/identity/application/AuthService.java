@@ -30,6 +30,10 @@ public class AuthService {
     private static final Duration LOCK_DURATION = Duration.ofMinutes(15);
     private static final Duration RESET_TTL = Duration.ofMinutes(30);
 
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private final UserJpaRepository users;
     private final UserProfileJpaRepository profiles;
     private final RefreshTokenJpaRepository refreshTokens;
@@ -51,10 +55,21 @@ public class AuthService {
                 .fullName(req.fullName().trim())
                 .status(br.com.investia.identity.domain.UserStatus.ACTIVE)
                 .acceptedTermsAt(Boolean.TRUE.equals(req.acceptTerms()) ? Instant.now() : null)
+                .phone(blankToNull(req.phone()))
+                .birthDate(req.birthDate())
+                .country(req.country() == null ? null : req.country().trim().toUpperCase())
+                .marketingOptIn(Boolean.TRUE.equals(req.marketingOptIn()))
                 .build());
 
         profiles.save(br.com.investia.identity.domain.UserProfile.builder()
                 .userId(user.getId())
+                .investorProfile(req.investorProfile() == null
+                        ? br.com.investia.identity.domain.InvestorProfile.MODERADO
+                        : br.com.investia.identity.domain.InvestorProfile.valueOf(req.investorProfile()))
+                .experienceLevel(br.com.investia.identity.domain.ExperienceLevel.from(req.experienceLevel()))
+                .desiredMonthlyIncome(req.desiredMonthlyIncome() == null
+                        ? br.com.investia.shared.domain.Money.ZERO
+                        : br.com.investia.shared.domain.Money.of(req.desiredMonthlyIncome()))
                 .build());
 
         audit.record(user.getId(), "USER_REGISTERED", "users", user.getId(), ip, null);

@@ -37,8 +37,14 @@ public class UserService {
         User user = user(userId);
         UserProfile profile = profile(userId);
         return new ProfileResponse(user.getEmail(), user.getFullName(),
-                profile.getInvestorProfile().name(), profile.getBaseCurrency(), profile.getTimezone(),
-                profile.getDesiredMonthlyIncome().value());
+                profile.getInvestorProfile().name(),
+                profile.getExperienceLevel() == null
+                        ? br.com.investia.identity.domain.ExperienceLevel.BASIC.name()
+                        : profile.getExperienceLevel().name(),
+                user.getPlan() == null ? "FREE" : user.getPlan().name(),
+                profile.getBaseCurrency(), profile.getTimezone(),
+                profile.getDesiredMonthlyIncome().value(),
+                user.getPhone(), user.getBirthDate(), user.getCountry(), user.isMarketingOptIn());
     }
 
     @Transactional
@@ -46,6 +52,10 @@ public class UserService {
         UserProfile profile = profile(userId);
         if (req.investorProfile() != null) {
             profile.setInvestorProfile(InvestorProfile.valueOf(req.investorProfile()));
+        }
+        if (req.experienceLevel() != null && !req.experienceLevel().isBlank()) {
+            profile.setExperienceLevel(br.com.investia.identity.domain.ExperienceLevel
+                    .from(req.experienceLevel()));
         }
         if (req.timezone() != null && !req.timezone().isBlank()) {
             profile.setTimezone(req.timezone());
@@ -79,6 +89,8 @@ public class UserService {
                 "criadoEm", user.getCreatedAt()));
         data.put("perfil", Map.of(
                 "perfilInvestidor", profile.getInvestorProfile(),
+                "modoDeUso", profile.getExperienceLevel(),
+                "plano", user.getPlan(),
                 "moeda", profile.getBaseCurrency(),
                 "fuso", profile.getTimezone(),
                 "rendaMensalDesejada", profile.getDesiredMonthlyIncome().value()));

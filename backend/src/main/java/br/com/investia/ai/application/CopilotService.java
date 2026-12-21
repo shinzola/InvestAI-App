@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Copiloto: responde perguntas SEMPRE derivado de consultas reais
+ * Assistente: responde perguntas SEMPRE derivado de consultas reais
  * (números do banco), com redação opcional via LLM. Nunca inventa dados.
  */
 @Slf4j
@@ -40,6 +40,7 @@ public class CopilotService {
     private final AiInsightJpaRepository insights;
     private final LlmClient llm;
     private final AiSettingsService settings;
+    private final AiUsageService usage;
 
     @Transactional
     public CopilotAnswer ask(UUID userId, String question) {
@@ -107,15 +108,16 @@ public class CopilotService {
 
         // Redação final via LLM (opcional) — mesmo contexto, sem novos números
         LlmConfig config = settings.resolve(userId);
-        if (llm.enabled(config)) {
+        if (llm.enabled(config) && usage.hasQuota(userId)) {
             LlmClient.Completion completion = llm.chat(config, List.of(
                     LlmClient.Message.system(
-                            "Você é o copiloto financeiro InvestIA. Reescreva a resposta em pt-BR, "
+                            "Você é o assistente financeiro InvestIA. Reescreva a resposta em pt-BR, "
                                     + "tom claro e amigável, usando SOMENTE os números fornecidos. "
                                     + "Nunca invente valores."),
                     LlmClient.Message.user("Pergunta: %s%nNúmeros reais: %s%nResposta base: %s"
                             .formatted(question, payload, answer))), List.of());
             String polished = completion == null ? null : completion.content();
+            usage.record(userId, config.safeModel(), completion == null ? null : completion.usage());
             if (polished != null && !polished.isBlank()) {
                 answer = polished.trim();
             }

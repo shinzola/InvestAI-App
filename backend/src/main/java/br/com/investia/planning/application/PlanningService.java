@@ -2,12 +2,16 @@ package br.com.investia.planning.application;
 
 import br.com.investia.accounts.domain.CreditCard;
 import br.com.investia.accounts.infrastructure.jpa.CreditCardJpaRepository;
+import br.com.investia.goals.domain.Goal;
+import br.com.investia.goals.infrastructure.jpa.GoalContributionJpaRepository;
+import br.com.investia.goals.infrastructure.jpa.GoalJpaRepository;
 import br.com.investia.planning.api.dto.PlanningDtos.*;
 import br.com.investia.planning.domain.PlannedExpense;
 import br.com.investia.planning.domain.PlannedExpenseKind;
 import br.com.investia.planning.domain.PlannedExpenseStatus;
 import br.com.investia.planning.infrastructure.jpa.PlannedExpenseJpaRepository;
 import br.com.investia.shared.domain.ApiException;
+import br.com.investia.shared.domain.BusinessException;
 import br.com.investia.shared.domain.Money;
 import br.com.investia.transactions.application.TransactionQueryPort;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Planejamento mensal de gastos: fixos e individuais, agrupados por data. */
@@ -25,9 +32,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PlanningService {
 
+    /** Início da série histórica: tudo que entrou ou foi planejado a partir daqui conta no saldo. */
+    private static final LocalDate EPOCH = LocalDate.of(1970, 1, 1);
+
     private final PlannedExpenseJpaRepository planned;
     private final TransactionQueryPort transactions;
     private final CreditCardJpaRepository creditCards;
+    private final GoalJpaRepository goals;
+    private final GoalContributionJpaRepository contributions;
 
     @Transactional(readOnly = true)
     public List<PlannedExpenseResponse> list(UUID userId, int year, int month) {
@@ -38,28 +50,52 @@ public class PlanningService {
     }
 
     @Transactional
-    public PlannedExpenseResponse create(UUID userId, PlannedExpenseRequest req) {
-        PlannedExpense e = PlannedExpense.builder()
-                .userId(userId)
-                .description(req.description().trim())
-                .amount(Money.of(req.amount()))
-                .categoryId(req.categoryId())
-                .dueDate(req.dueDate())
-                .kind(req.kind())
-                .status(req.status() == null ? PlannedExpenseStatus.PLANNED : req.status())
-                .notes(req.notes())
-                .cardAccountId(req.cardAccountId())
-                .build();
-        applyInvoiceDates(e);
-        PlannedExpense saved = planned.save(e);
-        if (saved.getStatus() == PlannedExpenseStatus.PAID) {
-            adjustLimit(saved, saved.getAmount().value());
+    public List<PlannedExpenseResponse> create(UUID userId, PlannedExpenseRequest req) {
+        requireCardWhenCredit(req);
+        // Gasto fixo pode valer por vários meses (parcelamento, empréstimo).
+        // Cada mês vira uma linha própria, ligada pela mesma série.
+        int months = req.kind() == PlannedExpenseKind.FIXED && req.months() != null
+                ? req.months() : 1;
+        UUID seriesId = months > 1 ? UUID.randomUUID() : null;
+        List<PlannedExpenseResponse> created = new ArrayList<>(months);
+        for (int i = 0; i < months; i++) {
+            PlannedExpense e = PlannedExpense.builder()
+                    .userId(userId)
+                    .description(req.description().trim())
+                    .amount(Money.of(req.amount()))
+                    .categoryId(req.categoryId())
+                    .dueDate(shiftMonth(req.dueDate(), i))
+                    .kind(req.kind())
+                    .status(req.status() == null ? PlannedExpenseStatus.PLANNED : req.status())
+                    .notes(req.notes())
+                    .cardAccountId(req.cardAccountId())
+                    .seriesId(seriesId)
+                    .installmentNumber(months > 1 ? i + 1 : null)
+                    .installmentTotal(months > 1 ? months : null)
+                    .build();
+            applyInvoiceDates(e);
+            PlannedExpense saved = planned.save(e);
+            if (saved.getStatus() != PlannedExpenseStatus.PAID) {
+                // Gasto no cartão consome o limite na hora; ao pagar a fatura ele volta.
+                adjustLimit(saved, saved.getAmount().value().negate());
+            }
+            created.add(toResponse(saved));
         }
-        return toResponse(saved);
+        return created;
+    }
+
+    /** Mesmo dia do mês, avançando N meses e respeitando meses mais curtos. */
+    private LocalDate shiftMonth(LocalDate date, int months) {
+        if (months == 0) {
+            return date;
+        }
+        YearMonth target = YearMonth.from(date).plusMonths(months);
+        return target.atDay(Math.min(date.getDayOfMonth(), target.lengthOfMonth()));
     }
 
     @Transactional
     public PlannedExpenseResponse update(UUID userId, UUID id, PlannedExpenseRequest req) {
+        requireCardWhenCredit(req);
         PlannedExpense e = find(userId, id);
         BigDecimal previousAmount = e.getAmount().value();
         e.setDescription(req.description().trim());
@@ -72,9 +108,12 @@ public class PlanningService {
         e.setCardAccountId(req.cardAccountId());
         applyInvoiceDates(e);
         PlannedExpense saved = planned.save(e);
-        if (saved.getStatus() == PlannedExpenseStatus.PAID) {
-            // o limite já havia sido liberado pelo valor antigo: ajusta a diferença
-            adjustLimit(saved, previousAmount.subtract(saved.getAmount().value()));
+        BigDecimal delta = saved.getAmount().value().subtract(previousAmount);
+        if (delta.signum() != 0) {
+            // Pago: o limite já foi liberado pelo valor antigo, então libera a diferença.
+            // Previsto: o limite está consumido, então consome a diferença.
+            adjustLimit(saved,
+                    saved.getStatus() == PlannedExpenseStatus.PAID ? delta : delta.negate());
         }
         return toResponse(saved);
     }
@@ -95,14 +134,21 @@ public class PlanningService {
 
     @Transactional
     public void delete(UUID userId, UUID id) {
-        planned.delete(find(userId, id));
+        PlannedExpense e = find(userId, id);
+        // Previsto consumia limite: apagar devolve. Pago já estava liberado.
+        if (e.getStatus() != PlannedExpenseStatus.PAID) {
+            adjustLimit(e, e.getAmount().value());
+        }
+        planned.delete(e);
     }
 
     @Transactional(readOnly = true)
     public PlanningSummary summary(UUID userId, int year, int month) {
         YearMonth ym = YearMonth.of(year, month);
+        LocalDate monthStart = ym.atDay(1);
+        LocalDate monthEnd = ym.atEndOfMonth();
         List<PlannedExpense> items = planned.findAllByUserIdAndDueDateBetweenOrderByDueDateAsc(
-                userId, ym.atDay(1), ym.atEndOfMonth());
+                userId, monthStart, monthEnd);
 
         BigDecimal fixed = sum(items, PlannedExpenseKind.FIXED);
         BigDecimal variable = sum(items, PlannedExpenseKind.VARIABLE);
@@ -116,11 +162,61 @@ public class PlanningService {
         int paidCount = (int) items.stream()
                 .filter(i -> i.getStatus() == PlannedExpenseStatus.PAID).count();
 
-        BigDecimal income = transactions.income(userId, ym.atDay(1), ym.atEndOfMonth());
-        BigDecimal available = income.subtract(total);
+        BigDecimal monthIncome = transactions.income(userId, monthStart, monthEnd);
+        // O saldo não zera na virada do mês: o que sobrou dos meses anteriores transita.
+        BigDecimal carryOver = carryOver(userId, monthStart);
+        BigDecimal accumulatedIncome = carryOver.add(monthIncome);
+        // Saldo descontando apenas o que foi confirmado como pago, já com o saldo trazido.
+        BigDecimal afterDebts = accumulatedIncome.subtract(paid);
+        // As metas saem dessa sobra, não da renda bruta.
+        BigDecimal reserved = reservedForGoals(userId, ym);
+        BigDecimal available = afterDebts.subtract(reserved);
 
         return new PlanningSummary(fixed, variable, creditCard, total, paid, pending,
-                items.size(), paidCount, income, available);
+                items.size(), paidCount, monthIncome, carryOver, accumulatedIncome,
+                afterDebts, reserved, available);
+    }
+
+    /**
+     * Saldo trazido dos meses anteriores: tudo que entrou antes do mês menos
+     * tudo que foi planejado antes dele. Assim o valor registrado uma vez
+     * continua valendo nos meses seguintes, sem precisar relançar.
+     */
+    private BigDecimal carryOver(UUID userId, LocalDate monthStart) {
+        if (monthStart.getYear() <= EPOCH.getYear()) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal previousIncome = transactions.income(userId, EPOCH, monthStart.minusDays(1));
+        BigDecimal previousPlanned = planned.sumAmountBefore(userId, monthStart);
+        return previousIncome.subtract(previousPlanned);
+    }
+
+    /**
+     * Quanto do mês já está comprometido com o aporte mensal das metas ativas.
+     * Desconta o que o usuário já aportou no mês, porque esse aporte entra no
+     * planejamento como gasto quitado e não pode ser contado duas vezes.
+     */
+    private BigDecimal reservedForGoals(UUID userId, YearMonth ym) {
+        List<Goal> active = goals.findAllByUserIdOrderByCreatedAtDesc(userId).stream()
+                .filter(g -> g.getStatus() == Goal.GoalStatus.ACTIVE)
+                .toList();
+        if (active.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        Map<UUID, BigDecimal> contributed = new HashMap<>();
+        for (Object[] row : contributions.contributedByGoalBetween(
+                userId, ym.atDay(1), ym.atEndOfMonth())) {
+            contributed.put((UUID) row[0], new BigDecimal(row[1].toString()));
+        }
+        return active.stream()
+                .map(g -> {
+                    BigDecimal monthly = g.getMonthlyContribution() == null
+                            ? BigDecimal.ZERO : g.getMonthlyContribution().value();
+                    BigDecimal done = contributed.getOrDefault(g.getId(), BigDecimal.ZERO);
+                    BigDecimal remaining = monthly.subtract(done);
+                    return remaining.signum() > 0 ? remaining : BigDecimal.ZERO;
+                })
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private BigDecimal sum(List<PlannedExpense> items, PlannedExpenseKind kind) {
@@ -128,6 +224,16 @@ public class PlanningService {
                 .filter(i -> i.getKind() == kind)
                 .map(i -> i.getAmount().value())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Gasto no cartão precisa dizer qual cartão: é dele que sai o limite
+     * consumido e o limite devolvido quando a fatura é paga.
+     */
+    private void requireCardWhenCredit(PlannedExpenseRequest req) {
+        if (req.kind() == PlannedExpenseKind.CREDIT_CARD && req.cardAccountId() == null) {
+            throw new BusinessException("Selecione o cartão de crédito deste gasto");
+        }
     }
 
     /**
@@ -194,6 +300,9 @@ public class PlanningService {
                 e.getCategoryId() == null ? null : e.getCategoryId().toString(),
                 e.getDueDate(), e.getKind().name(), e.getStatus().name(), e.getNotes(),
                 e.getCardAccountId() == null ? null : e.getCardAccountId().toString(),
-                e.getInvoiceClosingDate(), e.getInvoiceDueDate());
+                e.getInvoiceClosingDate(), e.getInvoiceDueDate(),
+                e.getGoalId() == null ? null : e.getGoalId().toString(),
+                e.getSeriesId() == null ? null : e.getSeriesId().toString(),
+                e.getInstallmentNumber(), e.getInstallmentTotal());
     }
 }

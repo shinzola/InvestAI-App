@@ -14,7 +14,14 @@ public final class AuthDtos {
             @Email @NotBlank String email,
             @NotBlank @Size(min = 8, max = 72) String password,
             @NotBlank @Size(max = 255) String fullName,
-            @NotNull Boolean acceptTerms) {
+            @NotNull Boolean acceptTerms,
+            @Size(max = 32) String phone,
+            @Past LocalDate birthDate,
+            @Size(min = 2, max = 2) String country,
+            Boolean marketingOptIn,
+            @Pattern(regexp = "CONSERVADOR|MODERADO|ARROJADO") String investorProfile,
+            @Pattern(regexp = "BASIC|ADVANCED") String experienceLevel,
+            @Min(0) java.math.BigDecimal desiredMonthlyIncome) {
     }
 
     public record LoginRequest(
@@ -40,13 +47,20 @@ public final class AuthDtos {
             String email,
             String fullName,
             String investorProfile,
+            String experienceLevel,
+            String plan,
             String baseCurrency,
             String timezone,
-            java.math.BigDecimal desiredMonthlyIncome) {
+            java.math.BigDecimal desiredMonthlyIncome,
+            String phone,
+            LocalDate birthDate,
+            String country,
+            boolean marketingOptIn) {
     }
 
     public record UpdateProfileRequest(
             @Pattern(regexp = "CONSERVADOR|MODERADO|ARROJADO") String investorProfile,
+            @Pattern(regexp = "BASIC|ADVANCED") String experienceLevel,
             String timezone,
             @Min(0) java.math.BigDecimal desiredMonthlyIncome) {
     }

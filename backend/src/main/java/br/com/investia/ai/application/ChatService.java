@@ -21,7 +21,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Copiloto conversacional do InvestIA.
+ * Assistente conversacional do InvestIA.
  *
  * Com provedor de LLM configurado, opera como agente: recebe o histórico da
  * conversa e um retrato financeiro real, escolhe ferramentas, vê os resultados
@@ -55,6 +55,7 @@ public class ChatService {
     private final ChatToolService tools;
     private final LlmClient llm;
     private final AiSettingsService settings;
+    private final AiUsageService usage;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public record Action(String tool, String summary, Map<String, Object> data) {
@@ -81,7 +82,13 @@ public class ChatService {
         List<ChatMessage> history = messages.findAllByUserIdOrderByCreatedAtAsc(userId);
         LlmConfig config = settings.resolve(userId);
 
-        ChatReply reply = llm.enabled(config)
+        // A chave é da plataforma: sem cota, o assistente responde no modo local.
+        boolean withinQuota = usage.hasQuota(userId);
+        if (!withinQuota) {
+            log.info("Cota mensal de IA esgotada para o usuário {}", userId);
+        }
+
+        ChatReply reply = llm.enabled(config) && withinQuota
                 ? converse(userId, config, history)
                 : deterministic(userId, question, history);
 
@@ -122,6 +129,7 @@ public class ChatService {
             LlmClient.Completion completion;
             try {
                 completion = llm.chat(config, conversation, specs);
+                usage.record(userId, config.safeModel(), completion == null ? null : completion.usage());
             } catch (RuntimeException e) {
                 log.warn("LLM indisponível no passo {}: {}", step, e.getMessage());
                 ChatReply fallback = deterministic(userId, lastUser(history), history);
@@ -188,7 +196,7 @@ public class ChatService {
 
     private String systemPrompt(UUID userId) {
         return """
-                Você é o InvestIA, copiloto financeiro pessoal de um usuário brasileiro.
+                Você é o InvestIA, assistente financeiro pessoal de um usuário brasileiro.
                 Converse em português do Brasil, com tom próximo e direto, como um consultor
                 que conhece os dados dele. Não use jargão desnecessário e não repita o pedido.
 

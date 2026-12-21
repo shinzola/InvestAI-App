@@ -25,6 +25,7 @@ public class AccountService implements UserDataContributor {
 
     private final AccountJpaRepository accounts;
     private final CreditCardJpaRepository creditCards;
+    private final br.com.investia.billing.application.PlanService plans;
 
     @Transactional(readOnly = true)
     public List<AccountResponse> list(UUID userId) {
@@ -44,6 +45,7 @@ public class AccountService implements UserDataContributor {
 
     @Transactional
     public AccountResponse create(UUID userId, AccountRequest req) {
+        plans.requireAccountSlot(userId);
         Account account = accounts.save(Account.builder()
                 .userId(userId)
                 .name(req.name().trim())

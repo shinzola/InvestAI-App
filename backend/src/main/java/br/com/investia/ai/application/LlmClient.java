@@ -45,14 +45,28 @@ public interface LlmClient {
     record ToolSpec(String name, String description, String parametersJson) {
     }
 
-    record Completion(String content, List<ToolCall> toolCalls) {
+    record Completion(String content, List<ToolCall> toolCalls, Usage usage) {
+
+        public Completion(String content, List<ToolCall> toolCalls) {
+            this(content, toolCalls, Usage.ZERO);
+        }
 
         public boolean hasToolCalls() {
             return toolCalls != null && !toolCalls.isEmpty();
         }
 
         public static Completion text(String content) {
-            return new Completion(content, List.of());
+            return new Completion(content, List.of(), Usage.ZERO);
+        }
+    }
+
+    /** Consumo informado pelo provedor no campo `usage` da resposta. */
+    record Usage(int promptTokens, int completionTokens) {
+
+        public static final Usage ZERO = new Usage(0, 0);
+
+        public int total() {
+            return promptTokens + completionTokens;
         }
     }
 }

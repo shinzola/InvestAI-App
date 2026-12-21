@@ -8,7 +8,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Mensagem do chat do copiloto, com as ações executadas naquela resposta. */
+/** Mensagem do chat do assistente, com as ações executadas naquela resposta. */
 @Entity
 @Table(name = "chat_messages")
 @Getter

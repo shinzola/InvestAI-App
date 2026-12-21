@@ -6,6 +6,10 @@ import br.com.investia.goals.domain.GoalKind;
 import br.com.investia.goals.infrastructure.jpa.GoalContributionJpaRepository;
 import br.com.investia.goals.infrastructure.jpa.GoalJpaRepository;
 import br.com.investia.identity.application.UserDataContributor;
+import br.com.investia.planning.domain.PlannedExpense;
+import br.com.investia.planning.domain.PlannedExpenseKind;
+import br.com.investia.planning.domain.PlannedExpenseStatus;
+import br.com.investia.planning.infrastructure.jpa.PlannedExpenseJpaRepository;
 import br.com.investia.shared.audit.AuditService;
 import br.com.investia.shared.domain.ApiException;
 import br.com.investia.shared.domain.Money;
@@ -33,7 +37,9 @@ public class GoalService implements UserDataContributor {
 
     private final GoalJpaRepository goals;
     private final GoalContributionJpaRepository contributions;
+    private final PlannedExpenseJpaRepository planned;
     private final AuditService audit;
+    private final br.com.investia.billing.application.PlanService plans;
 
     @Transactional(readOnly = true)
     public List<GoalResponse> list(UUID userId) {
@@ -43,6 +49,7 @@ public class GoalService implements UserDataContributor {
 
     @Transactional
     public GoalResponse create(UUID userId, GoalRequest req) {
+        plans.requireGoalSlot(userId);
         Goal goal = goals.save(Goal.builder()
                 .userId(userId)
                 .name(req.name().trim())
@@ -72,7 +79,26 @@ public class GoalService implements UserDataContributor {
 
     @Transactional
     public void delete(UUID userId, UUID id) {
-        goals.delete(find(userId, id));
+        Goal goal = find(userId, id);
+        // Os aportes viram gastos no planejamento; sem isso eles ficariam órfãos
+        // e continuariam consumindo a sobra do mês.
+        planned.deleteAllByUserIdAndGoalId(userId, goal.getId());
+        goals.delete(goal);
+    }
+
+    /**
+     * Zera a meta: apaga os aportes e os gastos que eles geraram no planejamento,
+     * mantendo a meta ativa para recomeçar do zero.
+     */
+    @Transactional
+    public GoalResponse reset(UUID userId, UUID id) {
+        Goal goal = find(userId, id);
+        contributions.deleteAllByGoalId(goal.getId());
+        planned.deleteAllByUserIdAndGoalId(userId, goal.getId());
+        goal.setStatus(Goal.GoalStatus.ACTIVE);
+        audit.record(userId, "GOAL_RESET", "goals", goal.getId(), null,
+                Map.of("meta", goal.getName()));
+        return toResponse(userId, goals.save(goal));
     }
 
     @Transactional
@@ -84,6 +110,18 @@ public class GoalService implements UserDataContributor {
                 .amount(Money.of(req.amount()))
                 .date(req.date())
                 .note(req.note())
+                .build());
+        // O aporte também é um gasto do mês: entra no planejamento já quitado,
+        // reduzindo a sobra para aportar.
+        planned.save(PlannedExpense.builder()
+                .userId(userId)
+                .description("Aporte: " + goal.getName())
+                .amount(Money.of(req.amount()))
+                .dueDate(req.date())
+                .kind(PlannedExpenseKind.VARIABLE)
+                .status(PlannedExpenseStatus.PAID)
+                .goalId(goal.getId())
+                .notes(req.note())
                 .build());
         BigDecimal saved = contributions.totalSavedByGoal(goal.getId());
         goal.completeIfReached(Money.of(saved));

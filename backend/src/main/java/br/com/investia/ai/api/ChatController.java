@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-@Tag(name = "Chat do copiloto", description = "Chat que executa ações e importa faturas")
+@Tag(name = "Chat do assistente", description = "Chat que executa ações e importa faturas")
 @RestController
 @RequestMapping("/api/v1/ai/chat")
 @RequiredArgsConstructor
@@ -27,6 +27,7 @@ public class ChatController {
 
     private final ChatService chat;
     private final InvoiceImportService invoices;
+    private final br.com.investia.billing.application.PlanService plans;
 
     public record SendRequest(@NotBlank String message) {
     }
@@ -58,9 +59,11 @@ public class ChatController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month) throws IOException {
         LocalDate now = LocalDate.now();
+        UUID userId = SecurityUtils.currentUserId();
+        plans.require(userId, br.com.investia.billing.domain.PlanFeature.INVOICE_IMPORT);
         UUID card = cardAccountId == null || cardAccountId.isBlank()
                 ? null : UUID.fromString(cardAccountId);
-        return invoices.importInvoice(SecurityUtils.currentUserId(), file, card,
+        return invoices.importInvoice(userId, file, card,
                 year == null ? now.getYear() : year,
                 month == null ? now.getMonthValue() : month);
     }

@@ -7,14 +7,19 @@ public record LlmConfig(String baseUrl, String model, String apiKey) {
         return apiKey != null && !apiKey.isBlank();
     }
 
+    /** Cópia com o modelo trocado, preservando URL e chave. */
+    public LlmConfig withModel(String otherModel) {
+        return new LlmConfig(baseUrl, otherModel, apiKey);
+    }
+
     public String safeBaseUrl() {
-        return baseUrl == null || baseUrl.isBlank() ? "https://api.openai.com/v1" : baseUrl.trim();
+        return baseUrl == null || baseUrl.isBlank() ? "https://api.deepseek.com/v1" : baseUrl.trim();
     }
 
     /**
      * Base URL pronta para uso: sem barra final e com o segmento de versão.
-     * Proxies como o OmniBridge costumam ser informados sem o /v1
-     * (ex.: http://localhost:8000), o que faria o POST cair em 404.
+     * Aceita a URL informada sem o /v1 (ex.: https://api.deepseek.com),
+     * que de outra forma faria o POST cair em 404.
      */
     public String normalizedBaseUrl() {
         String url = safeBaseUrl();
@@ -28,6 +33,6 @@ public record LlmConfig(String baseUrl, String model, String apiKey) {
     }
 
     public String safeModel() {
-        return model == null || model.isBlank() ? "gpt-4o-mini" : model.trim();
+        return model == null || model.isBlank() ? "deepseek-flash" : model.trim();
     }
 }

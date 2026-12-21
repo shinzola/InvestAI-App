@@ -243,8 +243,9 @@ public class ChatToolService {
             cardId = UUID.fromString(resolveAccount(userId, a.get("card")).id());
         }
 
-        PlannedExpenseResponse created = planning.create(userId, new PlannedExpenseRequest(
-                description, amount, null, due, kind, null, "Criado pelo chat", cardId));
+        List<PlannedExpenseResponse> createdList = planning.create(userId, new PlannedExpenseRequest(
+                description, amount, null, due, kind, null, "Criado pelo chat", cardId, null));
+        PlannedExpenseResponse created = createdList.get(0);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", created.id());

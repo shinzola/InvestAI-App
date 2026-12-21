@@ -28,6 +28,11 @@ public class UserProfile {
     @Builder.Default
     private InvestorProfile investorProfile = InvestorProfile.MODERADO;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "experience_level", nullable = false, length = 20)
+    @Builder.Default
+    private ExperienceLevel experienceLevel = ExperienceLevel.BASIC;
+
     @Column(name = "base_currency", nullable = false, length = 3)
     @Builder.Default
     private String baseCurrency = "BRL";

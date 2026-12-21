@@ -36,10 +36,10 @@ public class PlanningController {
         return planning.summary(SecurityUtils.currentUserId(), year, month);
     }
 
-    @Operation(summary = "Planeja um gasto")
+    @Operation(summary = "Planeja um gasto; gasto fixo pode gerar de 1 a 12 meses")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public PlannedExpenseResponse create(@Valid @RequestBody PlannedExpenseRequest req) {
+    public List<PlannedExpenseResponse> create(@Valid @RequestBody PlannedExpenseRequest req) {
         return planning.create(SecurityUtils.currentUserId(), req);
     }
 

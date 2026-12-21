@@ -3,14 +3,24 @@ package br.com.investia.portfolio.api;
 import br.com.investia.identity.infrastructure.security.SecurityUtils;
 import br.com.investia.portfolio.api.dto.PortfolioDtos.*;
 import br.com.investia.portfolio.application.PortfolioService;
+import br.com.investia.portfolio.application.PortfolioDividendEstimateService;
+import br.com.investia.portfolio.infrastructure.brapi.BrapiQuoteClient;
+import br.com.investia.reports.application.PortfolioReportService;
+import br.com.investia.billing.application.PlanService;
+import br.com.investia.billing.domain.PlanFeature;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+
+import java.nio.charset.StandardCharsets;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -25,6 +35,10 @@ import java.util.UUID;
 public class PortfolioController {
 
     private final PortfolioService service;
+    private final BrapiQuoteClient quoteClient;
+    private final PortfolioDividendEstimateService dividendEstimates;
+    private final PortfolioReportService portfolioReports;
+    private final PlanService plans;
 
     // ---- Ativos ----
 
@@ -71,7 +85,46 @@ public class PortfolioController {
         return service.listPositions(SecurityUtils.currentUserId());
     }
 
+    @Operation(summary = "Estimativa mensal de proventos baseada no último pagamento realizado")
+    @GetMapping("/dividend-estimate")
+    public PortfolioDividendEstimateService.Estimate dividendEstimate() {
+        return dividendEstimates.estimate(SecurityUtils.currentUserId());
+    }
+
+    @Operation(summary = "Exporta posicoes adquiridas de acoes, fundos/Fiagros ou ambos em PDF")
+    @GetMapping(value = "/positions/report", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> positionsPdf(@RequestParam(defaultValue = "ALL") String type) {
+        String normalizedType = type.trim().toUpperCase();
+        if (!List.of("ALL", "ACAO", "FII").contains(normalizedType)) {
+            throw br.com.investia.shared.domain.ApiException.business("Filtro deve ser ALL, ACAO ou FII");
+        }
+        var userId = SecurityUtils.currentUserId();
+        plans.require(userId, PlanFeature.PDF_REPORTS);
+        byte[] body = portfolioReports.positionsPdf(userId, normalizedType);
+        String filename = "carteira-" + normalizedType.toLowerCase() + ".pdf";
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(filename, StandardCharsets.UTF_8).build().toString())
+                .body(body);
+    }
+
     // ---- Cotações ----
+
+    @Operation(summary = "Busca ações, FIIs e Fiagros pelo ticker/nome e retorna a última cotação")
+    @GetMapping("/assets/search")
+    public List<AssetSearchResult> searchAssets(@RequestParam String query, @RequestParam String type) {
+        if (!"ACAO".equalsIgnoreCase(type) && !"FII".equalsIgnoreCase(type)) {
+            throw br.com.investia.shared.domain.ApiException.business("Tipo deve ser ACAO ou FII");
+        }
+        return quoteClient.search(query, type);
+    }
+
+    @Operation(summary = "Consulta a cotação atual de uma ação ou FII pelo ticker")
+    @GetMapping("/quote")
+    public QuoteLookupResponse currentQuote(@RequestParam String ticker) {
+        return quoteClient.quote(ticker);
+    }
 
     @Operation(summary = "Registra cotação do dia")
     @PostMapping("/assets/{id}/quotes")

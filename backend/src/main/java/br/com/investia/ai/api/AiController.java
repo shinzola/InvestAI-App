@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-@Tag(name = "Copiloto IA", description = "Perguntas, categorização automática e insights")
+@Tag(name = "Assistente IA", description = "Perguntas, categorização automática e insights")
 @RestController
 @RequestMapping("/api/v1/ai")
 @RequiredArgsConstructor
@@ -34,7 +34,7 @@ public class AiController {
     public record CategorizeRequest(@NotBlank String description, boolean income) {
     }
 
-    @Operation(summary = "Pergunta ao copiloto (resposta derivada de dados reais)")
+    @Operation(summary = "Pergunta ao assistente (resposta derivada de dados reais)")
     @PostMapping("/ask")
     public CopilotService.CopilotAnswer ask(@RequestBody AskRequest req) {
         return copilot.ask(SecurityUtils.currentUserId(), req.question());

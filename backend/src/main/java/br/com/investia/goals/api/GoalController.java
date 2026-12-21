@@ -57,6 +57,12 @@ public class GoalController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Zera a meta, apagando os aportes e mantendo o objetivo")
+    @PostMapping("/{id}/reset")
+    public GoalResponse reset(@PathVariable UUID id) {
+        return goals.reset(SecurityUtils.currentUserId(), id);
+    }
+
     @Operation(summary = "Simula juros compostos corrigidos pela inflação")
     @PostMapping("/simulate")
     public SimulationResponse simulate(@Valid @RequestBody SimulationRequest req) {

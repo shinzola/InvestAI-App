@@ -63,8 +63,8 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
 
     /**
      * POST JSON lendo o corpo como texto, sem negociar content-type.
-     * Proxies como o OmniBridge podem responder application/octet-stream, o que
-     * faz os conversores do RestClient recusarem o corpo.
+     * Alguns provedores respondem application/octet-stream, o que faria os
+     * conversores do RestClient recusarem o corpo.
      */
     private String httpPost(String url, String apiKey, Map<String, Object> body) {
         try {
@@ -89,8 +89,8 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
     }
 
     /**
-     * Lista os modelos do provedor. Funciona com OpenAI e com proxies
-     * compatíveis (OmniBridge expõe GET /v1/models com os modelos Gemini).
+     * Lista os modelos do provedor via GET /models, quando o provedor
+     * expõe esse endpoint no formato OpenAI.
      */
     @Override
     public List<String> models(LlmConfig config) {
@@ -186,11 +186,18 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
                 calls.add(new ToolCall(id, fn.path("name").asText(""),
                         fn.path("arguments").isMissingNode() ? "{}" : fn.path("arguments").asText("{}")));
             }
-            return new Completion(content, calls);
+            return new Completion(content, calls, usageOf(root.path("usage")));
         } catch (Exception e) {
             log.warn("Resposta de LLM ilegível: {}", e.getMessage());
             return Completion.text(null);
         }
+    }
+
+    private static Usage usageOf(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return Usage.ZERO;
+        }
+        return new Usage(node.path("prompt_tokens").asInt(0), node.path("completion_tokens").asInt(0));
     }
 
     /** Aceita content como texto, nulo ou lista de partes (formato multimodal). */

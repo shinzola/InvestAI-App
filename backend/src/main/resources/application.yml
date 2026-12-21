@@ -66,8 +66,14 @@ app:
     auth-per-minute: ${RATE_LIMIT_AUTH:10}
   ai:
     api-key: ${AI_API_KEY:}
-    base-url: ${AI_BASE_URL:https://api.openai.com/v1}
-    model: ${AI_MODEL:gpt-4o-mini}
+    base-url: ${AI_BASE_URL:https://api.deepseek.com/v1}
+    model: ${AI_MODEL:deepseek-flash}
+    # Modelos que o cliente pode escolher (chave da plataforma, custo do operador)
+    allowed-models: ${AI_ALLOWED_MODELS:deepseek-flash,deepseek-pro}
+    # Cota mensal de tokens por usuário; 0 desativa o limite
+    monthly-token-quota: ${AI_MONTHLY_TOKEN_QUOTA:300000}
+  market-data:
+    brapi-token: ${BRAPI_TOKEN:}
 
 logging:
   level:

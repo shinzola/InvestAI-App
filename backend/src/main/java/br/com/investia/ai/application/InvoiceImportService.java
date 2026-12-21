@@ -92,10 +92,11 @@ public class InvoiceImportService {
             LocalDate due = YearMonth.of(year, month).atDay(Math.min(LocalDate.now().getDayOfMonth(),
                     YearMonth.of(year, month).lengthOfMonth()));
 
-            PlannedExpenseResponse saved = planning.create(userId, new PlannedExpenseRequest(
+            List<PlannedExpenseResponse> savedList = planning.create(userId, new PlannedExpenseRequest(
                     description, amount, null, due,
                     cardAccountId == null ? PlannedExpenseKind.VARIABLE : PlannedExpenseKind.CREDIT_CARD,
-                    null, "Importado de " + safeName(file), cardAccountId));
+                    null, "Importado de " + safeName(file), cardAccountId, null));
+            PlannedExpenseResponse saved = savedList.get(0);
 
             created.add(new ImportedItem(saved.id(), saved.description(), saved.amount(), saved.dueDate()));
         }

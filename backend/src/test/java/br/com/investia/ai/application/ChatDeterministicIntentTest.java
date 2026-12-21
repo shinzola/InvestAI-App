@@ -9,7 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Trava o interpretador determinístico do copiloto (modo sem LLM).
+ * Trava o interpretador determinístico do assistente (modo sem LLM).
  *
  * O bug original: "cria uma meta de viagem de 5000" caía no texto de ajuda porque o
  * padrão exigia "criar"/"crie"/"nova" e não cobria a forma "cria".
@@ -18,7 +18,7 @@ class ChatDeterministicIntentTest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> resolve(String question) throws Exception {
-        ChatService service = new ChatService(null, null, null, null);
+        ChatService service = new ChatService(null, null, null, null, null);
         Method m = ChatService.class.getDeclaredMethod("resolveDeterministic", String.class, List.class);
         m.setAccessible(true);
         return (Map<String, Object>) m.invoke(service, question, List.of());

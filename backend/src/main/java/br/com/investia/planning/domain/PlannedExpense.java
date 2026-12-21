@@ -41,6 +41,22 @@ public class PlannedExpense {
     @Column(name = "card_account_id")
     private UUID cardAccountId;
 
+    /** Meta de origem quando o gasto é um aporte registrado na página de metas. */
+    @Column(name = "goal_id")
+    private UUID goalId;
+
+    /** Série do gasto fixo repetido em vários meses (parcelamento/empréstimo). */
+    @Column(name = "series_id")
+    private UUID seriesId;
+
+    /** Posição desta parcela dentro da série, começando em 1. */
+    @Column(name = "installment_number")
+    private Integer installmentNumber;
+
+    /** Total de meses da série. Nulo ou 1 quando o gasto vale só para o mês. */
+    @Column(name = "installment_total")
+    private Integer installmentTotal;
+
     @Column(name = "invoice_closing_date")
     private LocalDate invoiceClosingDate;
 

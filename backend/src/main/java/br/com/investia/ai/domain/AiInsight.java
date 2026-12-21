@@ -8,7 +8,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Insight/registro gerado pelo copiloto (números reais no payload). */
+/** Insight/registro gerado pelo assistente (números reais no payload). */
 @Entity
 @Table(name = "ai_insights")
 @Getter
@@ -35,7 +35,7 @@ public class AiInsight {
     @Column
     private String answer;
 
-    /** JSON com os números usados na resposta (auditoria do copiloto). */
+    /** JSON com os números usados na resposta (auditoria do assistente). */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb default '{}'")
     @Builder.Default
