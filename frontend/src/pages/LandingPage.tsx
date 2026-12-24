@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, ChevronDown, Lock, Moon, Sun } from 'pixelarticons/react';
 import { clsx } from 'clsx';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Icon, Sprite } from '../components/pixel/Sprite';
+import { SiteFooter } from '../components/layout/SiteFooter';
 import { Village } from '../components/pixel/Village';
 import { brl, Slider } from '../components/ui/Form';
 import { scene } from '../lib/pixel/scene';
@@ -18,9 +19,9 @@ const FEATURES: { icon: IconName; title: string; text: string }[] = [
   { icon: 'calendar', title: 'Planejamento do mês', text: 'Gastos fixos e individuais num calendário. Marque o que já pagou e veja a sobra para aportar.' },
   { icon: 'chest', title: 'Cartão sem susto', text: 'Fechamento e vencimento da fatura, limite consumido e liberado automaticamente ao quitar.' },
   { icon: 'sprout', title: 'Metas que conversam com o plano', text: 'O aporte na reserva entra no planejamento como gasto. O dinheiro não some do cálculo.' },
-  { icon: 'robot', title: 'Assistente de verdade', text: 'Peça em português: ele registra, planeja e aporta. Anexe a fatura e ele lê os lançamentos.' },
+  { icon: 'robot', title: 'Assistente de verdade', text: 'Peça em português: ele registra, planeja e aporta. No Pro, também lê a fatura que você anexar.' },
   { icon: 'chart', title: 'Carteira e proventos', text: 'Posições, alocação por classe e dividendos recebidos, com o que falta para viver de renda.' },
-  { icon: 'scroll', title: 'Relatórios em CSV e PDF', text: 'Exporte os gastos do mês para planilha ou PDF e leve para o contador.' },
+  { icon: 'scroll', title: 'Relatórios para guardar', text: 'Exporte os gastos do mês em CSV para a planilha ou, no Pro, em PDF.' },
 ];
 
 const PLANS = [
@@ -30,23 +31,23 @@ const PLANS = [
     missing: ['Assistente com IA na nuvem', 'Relatórios em PDF', 'Leitura de faturas por IA'],
   },
   {
-    id: 'pro', name: 'Pro', price: 'R$ 29,90', period: 'por mês', note: 'Mais escolhido', cta: 'Assinar o Pro', icon: 'coins' as IconName,
-    features: ['Contas e metas ilimitadas', 'Assistente com IA (300 mil tokens por mês)', 'Leitura de faturas em PDF', 'Relatórios em CSV e PDF', 'Suporte por e-mail'],
+    id: 'pro', name: 'Pro', price: 'R$ 29,90', period: 'por mês', note: 'Ainda não está à venda', cta: 'Começar no gratuito', icon: 'coins' as IconName,
+    features: ['Contas e metas ilimitadas', 'Assistente com IA (300 mil tokens por mês)', 'Leitura de faturas em PDF', 'Relatórios em CSV e PDF'],
     missing: [],
   },
   {
-    id: 'annual', name: 'Pro anual', price: 'R$ 299', period: 'por ano, 2 meses grátis', note: 'Economize 17%', cta: 'Assinar o anual', icon: 'gem' as IconName,
-    features: ['Tudo do Pro', 'Cobrança única anual', 'Prioridade em novidades'],
+    id: 'annual', name: 'Pro anual', price: 'R$ 299', period: 'por ano, 2 meses grátis', note: 'Ainda não está à venda', cta: 'Começar no gratuito', icon: 'gem' as IconName,
+    features: ['Tudo do Pro', 'Um pagamento por ano, 17% menos que 12 meses do Pro'],
     missing: [],
   },
 ];
 
 const FAQ = [
   { q: 'Preciso conectar minha conta do banco?', a: 'Não. Você lança o que quiser à mão ou pede ao assistente. A integração com Open Finance está no roteiro, mas nada é obrigatório.' },
-  { q: 'Como funciona o pagamento?', a: 'A assinatura é mensal ou anual, cobrada no cartão de crédito. Você pode cancelar a qualquer momento e o acesso continua até o fim do período pago.' },
-  { q: 'Qual a diferença entre o modo básico e o avançado?', a: 'O básico é para quem quer só controlar os gastos: entradas, planejamento e relatórios. O avançado acrescenta metas, carteira, proventos e o cálculo de quanto sobra para investir. Você escolhe no cadastro e troca quando quiser em Ajustes.' },
+  { q: 'Como funciona o pagamento?', a: 'Hoje nada é cobrado: só o plano gratuito está aberto. Os preços do Pro são os previstos. Quando a assinatura abrir, você verá o valor, a renovação e como cancelar antes de confirmar, e terá 7 dias para desistir com devolução total.' },
+  { q: 'Qual a diferença entre o modo básico e o avançado?', a: 'O básico é para quem quer só controlar os gastos: entradas, planejamento e relatórios. O avançado acrescenta metas, carteira, proventos e o cálculo de quanto sobra para investir. Ele não recomenda onde investir. Você escolhe no cadastro e troca quando quiser em Ajustes.' },
   { q: 'O que são os 300 mil tokens do plano Pro?', a: 'É a cota mensal de conversa com o assistente: dá cerca de 2.400 mensagens por mês. Passando disso, o assistente continua respondendo no modo local, sem cobrança extra.' },
-  { q: 'Meus dados ficam seguros?', a: 'A senha é guardada com hash, a sessão termina se você ficar parado ou fechar o navegador e você pode exportar ou apagar tudo em Ajustes, conforme a LGPD.' },
+  { q: 'Meus dados ficam seguros?', a: 'A senha é guardada com hash, a sessão termina se você ficar parado ou fechar o navegador e você pode exportar ou excluir seus dados em Ajustes, conforme a LGPD.' },
   { q: 'Posso usar no celular?', a: 'Sim. A interface é responsiva e funciona no navegador do celular, sem instalar nada.' },
 ];
 
@@ -66,6 +67,11 @@ export function LandingPage() {
   const { theme, toggle } = useTheme();
   const { status } = useAuth();
 
+  // vindo de outra página, a seção só existe depois que esta é montada
+  useEffect(() => {
+    if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, []);
+
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 bg-card border-b-2 border-line">
@@ -79,6 +85,7 @@ export function LandingPage() {
             <a className="btn-quiet" href="#duvidas">Dúvidas</a>
           </nav>
           <div className="flex-1" />
+          <Link to="/acessibilidade" className="btn-quiet !px-2" aria-label="Acessibilidade" title="Acessibilidade"><Icon name="access" size={24} /></Link>
           <button type="button" className="btn-quiet !px-2" onClick={toggle} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}>
             {theme === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />}
           </button>
@@ -116,9 +123,9 @@ export function LandingPage() {
 
       <section id="precos" className="scroll-mt-16">
         <div className="mx-auto max-w-6xl px-4 py-20">
-          <h2 className="display text-4xl md:text-6xl max-w-3xl">Comece grátis, pague quando quiser IA</h2>
+          <h2 className="display text-4xl md:text-6xl max-w-3xl">Comece grátis. O Pro vem depois</h2>
           <p className="mt-4 text-lg text-muted max-w-[60ch]">
-            O plano gratuito não pede cartão. O Pro libera o assistente com IA na nuvem e os relatórios em PDF.
+            O plano gratuito não pede cartão. O Pro, ainda em preparação, vai liberar o assistente com IA na nuvem e os relatórios em PDF.
           </p>
           <div className="mt-10 grid gap-5 lg:grid-cols-3 items-stretch">
             {PLANS.map((plan) => {
@@ -142,7 +149,7 @@ export function LandingPage() {
               );
             })}
           </div>
-          <p className="mt-6 text-sm text-muted">Cartão de crédito, com pagamento processado por gateway certificado e nota fiscal por e-mail.</p>
+          <p className="mt-6 text-sm text-muted">Os preços do Pro são previstos e podem mudar até o lançamento. Nenhum pagamento é aceito por enquanto.</p>
         </div>
       </section>
 
@@ -177,19 +184,8 @@ export function LandingPage() {
             {[1, 2, 3, 5].map((stage) => <Sprite key={stage} image={scene.plant(stage)} scale={3} />)}
           </div>
         </div>
-        <footer className="border-t-2 border-white/10">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-6 text-sm">
-            <span className="flex items-center gap-2 font-semibold text-white"><Icon name="logo" size={24} /> InvestIA</span>
-            <a href="#recursos" className="hover:text-white">Recursos</a>
-            <a href="#precos" className="hover:text-white">Preços</a>
-            <a href="#duvidas" className="hover:text-white">Dúvidas</a>
-            <Link to="/login" className="hover:text-white">Entrar</Link>
-            <Link to="/privacidade" className="hover:text-white">Privacidade</Link>
-            <Link to="/termos" className="hover:text-white">Termos</Link>
-            <span className="sm:ml-auto">© {new Date().getFullYear()} InvestIA, feito no Brasil</span>
-          </div>
-        </footer>
       </section>
+      <SiteFooter />
     </div>
   );
 }
@@ -228,7 +224,7 @@ function Hero() {
             <Link to="/register" className="btn-primary !px-6 !min-h-12 text-lg">Criar conta grátis <ArrowRight aria-hidden /></Link>
             <a href="#precos" className="btn !px-5 !min-h-12 text-lg">Ver planos</a>
           </div>
-          <p className="mt-4 text-sm">Sem cartão no plano gratuito. Cancele quando quiser.</p>
+          <p className="mt-4 text-sm">Sem cartão de crédito. Exclua a conta quando quiser.</p>
         </div>
 
         <div className="card text-content" style={{ '--frame': '#1b2a41' } as React.CSSProperties}>

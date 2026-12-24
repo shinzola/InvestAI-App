@@ -42,6 +42,12 @@ public class UserController {
         return userService.updateProfile(SecurityUtils.currentUserId(), req);
     }
 
+    @Operation(summary = "Aceita a versão atual dos termos e da política")
+    @PostMapping("/me/terms")
+    public ProfileResponse acceptTerms(HttpServletRequest http) {
+        return userService.acceptTerms(SecurityUtils.currentUserId(), ClientIp.of(http));
+    }
+
     @Operation(summary = "Altera a senha")
     @PostMapping("/me/password")
     public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest req,

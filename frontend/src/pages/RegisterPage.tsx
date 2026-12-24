@@ -27,7 +27,7 @@ const schema = z.object({
   confirmPassword: z.string(),
   experienceLevel: z.enum(['BASIC', 'ADVANCED']),
   phone: z.string().regex(/^[0-9+() .-]{0,32}$/, 'Use só números, espaços e + ( ) -').optional().or(z.literal('')),
-  birthDate: z.string().refine((v) => !v || isAdult(v), 'É preciso ter 18 anos ou mais').optional(),
+  birthDate: z.string().min(1, 'Informe sua data de nascimento').refine((v) => !v || isAdult(v), 'É preciso ter 18 anos ou mais'),
   country: z.string().optional().or(z.literal('')),
   investorProfile: z.enum(['CONSERVADOR', 'MODERADO', 'ARROJADO']).optional(),
   desiredMonthlyIncome: z.string().refine((v) => !v || (Number(v) >= 0 && Number(v) <= 1e9), 'Valor fora do limite').optional(),
@@ -40,7 +40,7 @@ type FormValues = z.infer<typeof schema>;
 const STEPS: { title: string; message: string; fields: (keyof FormValues)[] }[] = [
   { title: 'Crie sua conta', message: 'Leva menos de um minuto. Eu cuido do terreno.', fields: ['fullName', 'email', 'password', 'confirmPassword'] },
   { title: 'Como você quer usar?', message: 'Pode trocar depois em Ajustes, sem perder nada.', fields: ['experienceLevel'] },
-  { title: 'Para terminar', message: 'Tudo aqui é opcional, menos aceitar os termos.', fields: ['phone', 'birthDate', 'country', 'investorProfile', 'desiredMonthlyIncome', 'acceptTerms'] },
+  { title: 'Para terminar', message: 'Só o nascimento e o aceite dos termos são obrigatórios.', fields: ['phone', 'birthDate', 'country', 'investorProfile', 'desiredMonthlyIncome', 'acceptTerms'] },
 ];
 
 export function RegisterPage() {
@@ -50,7 +50,7 @@ export function RegisterPage() {
   const { register, handleSubmit, setValue, trigger, watch, formState: { errors, isSubmitting } } =
     useForm<FormValues>({
       resolver: zodResolver(schema),
-      defaultValues: { country: 'BR', investorProfile: 'MODERADO', experienceLevel: 'BASIC', marketingOptIn: false, acceptTerms: false },
+      defaultValues: { country: 'BR', investorProfile: 'MODERADO', birthDate: '', experienceLevel: 'BASIC', marketingOptIn: false, acceptTerms: false },
     });
 
   const mode = watch('experienceLevel');
@@ -66,7 +66,7 @@ export function RegisterPage() {
         acceptTerms: data.acceptTerms,
         experienceLevel: data.experienceLevel,
         phone: data.phone || undefined,
-        birthDate: data.birthDate || undefined,
+        birthDate: data.birthDate,
         country: data.country || undefined,
         investorProfile: data.investorProfile,
         desiredMonthlyIncome: data.desiredMonthlyIncome ? Number(data.desiredMonthlyIncome) : undefined,
@@ -130,7 +130,7 @@ export function RegisterPage() {
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Telefone" error={errors.phone?.message}><Input type="tel" autoComplete="tel" placeholder="(11) 90000-0000" {...register('phone')} /></Field>
-              <Field label="Nascimento" error={errors.birthDate?.message}><Input type="date" autoComplete="bday" {...register('birthDate')} /></Field>
+              <Field label="Nascimento (obrigatório)" error={errors.birthDate?.message} hint="O InvestIA é para maiores de 18 anos"><Input type="date" required autoComplete="bday" {...register('birthDate')} /></Field>
               <Field label="País">
                 <Select {...register('country')}>
                   <option value="BR">Brasil</option>

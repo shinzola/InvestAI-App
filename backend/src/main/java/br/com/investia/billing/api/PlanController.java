@@ -28,7 +28,7 @@ public class PlanController {
         return plans.view(SecurityUtils.currentUserId());
     }
 
-    @Operation(summary = "Troca o plano do usuário (ativação manual, sem cobrança)")
+    @Operation(summary = "Troca o plano do usuário (o Pro só com ativação manual liberada)")
     @PutMapping
     public PlanService.PlanView change(@RequestBody ChangePlanRequest req) {
         UUID userId = SecurityUtils.currentUserId();

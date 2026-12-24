@@ -38,6 +38,8 @@ export interface PlanInfo {
   cloudAi: boolean;
   accountsUsed: number;
   goalsUsed: number;
+  /** O operador liberou o Pro sem pagamento (uso próprio e testes). */
+  manualActivation: boolean;
   features: PlanFeature[];
 }
 
@@ -54,6 +56,8 @@ export interface Profile {
   birthDate?: string;
   country?: string;
   marketingOptIn?: boolean;
+  /** Falta aceitar a versão atual dos termos. */
+  termsPending?: boolean;
 }
 
 export interface Account {
@@ -149,9 +153,9 @@ export interface AllocationRow {
   deviationPct: number;
 }
 
-export interface RebalanceItem {
+export interface TargetDifference {
   assetClass: string;
-  action: 'AUMENTAR' | 'REDUZIR';
+  side: 'ACIMA' | 'ABAIXO';
   amount: number;
 }
 
@@ -159,7 +163,7 @@ export interface RebalanceItem {
 export interface AllocationReport {
   portfolioValue: number;
   rows: AllocationRow[];
-  suggestions: RebalanceItem[];
+  differences: TargetDifference[];
 }
 
 export interface Dividend {

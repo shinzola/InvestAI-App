@@ -223,6 +223,7 @@ export function AssistantPanel({ initialMessage, onInitialSent }: {
             <Send aria-hidden />
           </button>
         </form>
+        <p className="text-sm text-muted">Respostas automáticas podem conter erros. Confira os valores. O assistente não recomenda investimentos.</p>
         <div className="flex flex-wrap items-center gap-1">
           <input ref={fileInput} type="file" accept=".pdf,.txt,.csv" className="hidden" onChange={(e) => importFile(e.target.files?.[0])} />
           <button type="button" className="btn-quiet" onClick={() => fileInput.current?.click()} disabled={importing}>

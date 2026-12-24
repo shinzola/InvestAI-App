@@ -13,6 +13,7 @@ import { Icon } from '../pixel/Sprite';
 import { useToast } from '../ui/Toast';
 import { useDialog } from '../ui/Form';
 import { IdleGuard } from './IdleGuard';
+import { TermsNotice } from './TermsNotice';
 import { NAV, NAV_GROUPS, type NavItem } from './nav';
 import { QuickLauncher } from './QuickLauncher';
 
@@ -113,6 +114,7 @@ function Shell() {
         </header>
 
         <main id="conteudo" className="flex-1 w-full max-w-[1240px] mx-auto p-3 sm:p-5 md:p-6 pb-28 md:pb-12">
+          <TermsNotice />
           <ErrorBoundary key={pathname}><Outlet /></ErrorBoundary>
         </main>
       </div>

@@ -6,6 +6,7 @@ import br.com.investia.identity.domain.User;
 import br.com.investia.identity.infrastructure.jpa.*;
 import br.com.investia.shared.audit.AuditService;
 import br.com.investia.shared.domain.ApiException;
+import br.com.investia.shared.web.ClientIp;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -87,7 +88,7 @@ public class AuthService {
 
     /** O erro não desfaz a transação: é ela que conta a tentativa e bloqueia a conta. */
     @Transactional(noRollbackFor = ApiException.class)
-    public SessionService.Session login(LoginRequest req, String ip) {
+    public SessionService.Session login(LoginRequest req, ClientIp.Address from) {
         User user = users.findByEmailIgnoreCase(req.email().trim()).orElse(null);
         if (user == null) {
             // Mesmo custo de uma senha errada: o tempo de resposta não revela se o e-mail existe.
@@ -102,14 +103,14 @@ public class AuthService {
         if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
             user.registerFailure(MAX_FAILURES, LOCK_DURATION, now);
             users.save(user);
-            audit.record(user.getId(), "LOGIN_FAILED", "users", user.getId(), ip, null);
+            audit.record(user.getId(), "LOGIN_FAILED", "users", user.getId(), from.ip(), null);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Credenciais inválidas");
         }
         user.registerSuccess();
         users.save(user);
 
-        audit.record(user.getId(), "LOGIN_SUCCESS", "users", user.getId(), ip, null);
-        return sessions.open(user);
+        audit.record(user.getId(), "LOGIN_SUCCESS", "users", user.getId(), from.ip(), null);
+        return sessions.open(user, from);
     }
 
     /** Sempre responde 202 para não revelar existência do e-mail. */

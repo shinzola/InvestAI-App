@@ -16,8 +16,8 @@ import java.math.RoundingMode;
 import java.util.*;
 
 /**
- * Alocação atual por classe vs alocação-alvo, com sugestões de
- * rebalanceamento (maior desvio primeiro).
+ * Alocação atual por classe comparada com o alvo que o próprio usuário definiu.
+ * Mostra só a diferença (maior primeiro): não recomenda comprar nem vender.
  */
 @Service
 @RequiredArgsConstructor
@@ -56,29 +56,29 @@ public class RebalancingService {
                     currentPct.value().subtract(target.getTargetPct().value())));
         }
 
-        // Sugestões ordenadas pelo maior desvio absoluto
-        List<RebalancingSuggestion> suggestions = rows.stream()
+        BigDecimal portfolio = total;
+        List<TargetDifference> differences = rows.stream()
                 .filter(r -> r.deviationPct().abs()
                         .compareTo(BigDecimal.valueOf(5)) >= 0)
                 .sorted(Comparator.comparing(r -> r.deviationPct().abs(), Comparator.reverseOrder()))
-                .map(r -> new RebalancingSuggestion(
+                .map(r -> new TargetDifference(
                         r.assetClass(),
-                        r.deviationPct().signum() > 0 ? "REDUZIR" : "AUMENTAR",
-                        Money.of(r.currentValue().multiply(r.deviationPct().abs()
-                                .divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP)))))
+                        r.deviationPct().signum() > 0 ? "ACIMA" : "ABAIXO",
+                        Money.of(portfolio.multiply(r.deviationPct().abs()
+                                .divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP))).value()))
                 .toList();
 
-        return new AllocationReport(Money.of(total).value(), rows, suggestions);
+        return new AllocationReport(Money.of(total).value(), rows, differences);
     }
 
     public record AllocationRow(String assetClass, BigDecimal targetPct, BigDecimal currentValue,
                                 BigDecimal currentPct, BigDecimal deviationPct) {
     }
 
-    public record RebalancingSuggestion(String assetClass, String action, Money amount) {
+    public record TargetDifference(String assetClass, String side, BigDecimal amount) {
     }
 
     public record AllocationReport(BigDecimal portfolioValue, List<AllocationRow> rows,
-                                   List<RebalancingSuggestion> suggestions) {
+                                   List<TargetDifference> differences) {
     }
 }

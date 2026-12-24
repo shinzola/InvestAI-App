@@ -46,14 +46,14 @@ public class AuthController {
     @Operation(summary = "Login (retorna o access token; o refresh token vai em cookie HttpOnly)")
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
-        return withCookie(authService.login(req, clientIp(http)), http);
+        return withCookie(authService.login(req, ClientIp.address(http)), http);
     }
 
     @Operation(summary = "Renova a sessão a partir do cookie")
     @PostMapping("/refresh")
     public ResponseEntity<TokenResponse> refresh(@CookieValue(name = COOKIE, required = false) String token,
                                                  HttpServletRequest http) {
-        return withCookie(sessions.renew(token, clientIp(http)), http);
+        return withCookie(sessions.renew(token, ClientIp.address(http)), http);
     }
 
     @Operation(summary = "Encerra a sessão atual")

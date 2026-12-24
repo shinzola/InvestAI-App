@@ -70,6 +70,7 @@ public class StoredRecordsContributor implements UserDataContributor {
         t.put("ai_insights", "analises do assistente");
         t.put("ai_usage", "uso de IA");
         t.put("audit_logs", "registros de seguranca");
+        t.put("access_logs", "registros de acesso");
         return t;
     }
 }

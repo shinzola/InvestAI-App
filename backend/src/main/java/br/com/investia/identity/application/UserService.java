@@ -49,7 +49,19 @@ public class UserService {
                 user.getPlan() == null ? "FREE" : user.getPlan().name(),
                 profile.getBaseCurrency(), profile.getTimezone(),
                 profile.getDesiredMonthlyIncome().value(),
-                user.getPhone(), user.getBirthDate(), user.getCountry(), user.isMarketingOptIn());
+                user.getPhone(), user.getBirthDate(), user.getCountry(), user.isMarketingOptIn(),
+                !User.CURRENT_TERMS.equals(user.getTermsVersion()));
+    }
+
+    /** Registra o aceite da versão atual dos termos e da política. */
+    @Transactional
+    public ProfileResponse acceptTerms(UUID userId, String ip) {
+        User user = user(userId);
+        user.setTermsVersion(User.CURRENT_TERMS);
+        user.setAcceptedTermsAt(Instant.now());
+        users.save(user);
+        audit.record(userId, "TERMS_ACCEPTED", "users", userId, ip, Map.of("versao", User.CURRENT_TERMS));
+        return getProfile(userId);
     }
 
     @Transactional
@@ -69,6 +81,11 @@ public class UserService {
             profile.setDesiredMonthlyIncome(Money.of(req.desiredMonthlyIncome()));
         }
         profiles.save(profile);
+        if (req.marketingOptIn() != null) {
+            User user = user(userId);
+            user.setMarketingOptIn(req.marketingOptIn());
+            users.save(user);
+        }
         return getProfile(userId);
     }
 

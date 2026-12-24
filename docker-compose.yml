@@ -57,6 +57,7 @@ services:
       AI_ALLOWED_MODELS: ${AI_ALLOWED_MODELS:-deepseek-flash,deepseek-pro}
       AI_MONTHLY_TOKEN_QUOTA: ${AI_MONTHLY_TOKEN_QUOTA:-300000}
       BRAPI_TOKEN: ${BRAPI_TOKEN:-}
+      PRO_MANUAL_ACTIVATION: ${PRO_MANUAL_ACTIVATION:-false}
     ports:
       - "127.0.0.1:${SERVER_PORT:-8080}:8080"
     depends_on:
@@ -74,8 +75,10 @@ services:
     build:
       context: ./frontend
       args:
-        # Aparecem na política de privacidade
+        # Aparecem no rodapé, na política de privacidade e nos termos
         VITE_OPERATOR_NAME: ${OPERATOR_NAME:-}
+        VITE_OPERATOR_DOCUMENT: ${OPERATOR_DOCUMENT:-}
+        VITE_OPERATOR_ADDRESS: ${OPERATOR_ADDRESS:-}
         VITE_PRIVACY_CONTACT: ${PRIVACY_CONTACT:-}
     ports:
       - "5173:80"

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { LegalLinks } from './SiteFooter';
 import { Icon, Sprite } from '../pixel/Sprite';
 import { Village } from '../pixel/Village';
 import { scene } from '../../lib/pixel/scene';
@@ -19,6 +20,7 @@ export function AuthLayout({ message, children }: { message: string; children: R
           <Icon name="logo" size={32} /><span className="display text-2xl">InvestIA</span>
         </Link>
         <div className="my-auto py-8 w-full max-w-md mx-auto">{children}</div>
+        <nav aria-label="Informações legais" className="flex flex-wrap gap-x-5 gap-y-1 text-sm"><LegalLinks className="link" /></nav>
       </main>
       <aside className="hidden lg:flex flex-col" style={{ background: 'var(--sky-1)', color: 'var(--sky-ink)' }} aria-hidden>
         <div className="flex-1 flex items-center justify-center px-10">

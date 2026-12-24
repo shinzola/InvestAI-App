@@ -16,6 +16,7 @@ export const usersApi = {
   updateProfile: (body: Record<string, unknown>) => api.put<Profile>('/users/me', body),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
     api.post('/users/me/password', body),
+  acceptTerms: () => api.post<Profile>('/users/me/terms'),
   exportData: () => api.get('/users/me/export'),
   deleteAccount: (password: string) => api.delete('/users/me', { data: { password } }),
 };

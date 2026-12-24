@@ -78,6 +78,10 @@ public class ChatService {
             return new ChatReply("Pode escrever — estou ouvindo.", List.of(), false);
         }
         save(userId, ChatMessage.Role.USER, question, "[]");
+        if (InvestmentAdviceGuard.asksForAdvice(question)) {
+            save(userId, ChatMessage.Role.ASSISTANT, InvestmentAdviceGuard.REFUSAL, "[]");
+            return new ChatReply(InvestmentAdviceGuard.REFUSAL, List.of(), false);
+        }
 
         List<ChatMessage> history = messages.findAllByUserIdOrderByCreatedAtAsc(userId);
         LlmConfig config = settings.resolve(userId);
@@ -146,7 +150,7 @@ public class ChatService {
                             ? "Não entendi bem. Pode reformular?"
                             : actions.get(actions.size() - 1).summary();
                 }
-                return new ChatReply(answer, actions, true);
+                return new ChatReply(InvestmentAdviceGuard.review(answer), actions, true);
             }
 
             conversation.add(LlmClient.Message.assistant(completion.content(), completion.toolCalls()));
@@ -196,9 +200,9 @@ public class ChatService {
 
     private String systemPrompt(UUID userId) {
         return """
-                Você é o InvestIA, assistente financeiro pessoal de um usuário brasileiro.
-                Converse em português do Brasil, com tom próximo e direto, como um consultor
-                que conhece os dados dele. Não use jargão desnecessário e não repita o pedido.
+                Você é o InvestIA, assistente de organização de gastos de um usuário brasileiro.
+                Converse em português do Brasil, com tom próximo e direto. Você não é consultor
+                nem analista de investimentos. Não use jargão desnecessário e não repita o pedido.
 
                 Como agir:
                 - Se o usuário pedir uma ação (registrar, planejar, aportar, marcar como pago),
@@ -208,11 +212,13 @@ public class ChatService {
                 - Se faltar um dado essencial (valor, nome da meta), pergunte objetivamente
                   em vez de chutar. Nunca invente valores, datas ou saldos.
                 - Para perguntas sobre a situação financeira, use o retrato abaixo e/ou a
-                  ferramenta summary. Pode comparar, opinar e sugerir próximos passos.
+                  ferramenta summary. Pode comparar gastos e sugerir como organizar
+                  o orçamento.
                 - Quando ele quiser economizar, cortar gastos ou reduzir fatura, chame savings_tips e
                   use só os valores devolvidos, deixando claro que são estimativas.
                 - Se o usuário só conversar, converse: responda à altura, sem empurrar ação.
                 - Seja conciso: no máximo 4 frases, salvo quando ele pedir detalhe.
+                """ + InvestmentAdviceGuard.RULE + """
 
                 Retrato financeiro real do usuário:
                 """ + tools.contextSnapshot(userId);

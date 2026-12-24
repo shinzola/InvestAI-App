@@ -17,6 +17,19 @@ public final class ClientIp {
     private ClientIp() {
     }
 
+    /** IP e porta de origem. Atrás de CGNAT, só o par identifica o assinante. */
+    public record Address(String ip, Integer port) {
+    }
+
+    public static Address address(HttpServletRequest request) {
+        String ip = of(request);
+        if (ip.equals(request.getRemoteAddr())) {
+            return new Address(ip, request.getRemotePort());
+        }
+        String port = request.getHeader("X-Real-Port");
+        return new Address(ip, port != null && port.matches("[1-9][0-9]{0,4}") ? Integer.valueOf(port) : null);
+    }
+
     public static String of(HttpServletRequest request) {
         String remote = request.getRemoteAddr();
         String real = request.getHeader("X-Real-IP");

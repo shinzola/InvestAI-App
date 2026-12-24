@@ -1,0 +1,8 @@
+# Obtém e renova o certificado sozinho (Let's Encrypt). As portas 80 e 443 precisam estar abertas.
+{$DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:80 {
+		# O valor vindo do navegador é sempre sobrescrito
+		header_up X-Client-Addr {http.request.remote}
+	}
+}

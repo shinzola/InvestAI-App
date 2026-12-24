@@ -10,6 +10,7 @@ import br.com.investia.shared.domain.ApiException;
 import br.com.investia.shared.domain.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,10 @@ public class PlanService {
     private final AccountJpaRepository accounts;
     private final GoalJpaRepository goals;
 
+    /** Libera o Pro sem pagamento. Para uso próprio e testes: não há cobrança integrada. */
+    @Value("${app.billing.manual-activation:false}")
+    private boolean manualActivation;
+
     /** Limites e consumo do plano, no formato que a interface consome. */
     public record PlanView(
             String plan,
@@ -47,6 +52,7 @@ public class PlanService {
             boolean cloudAi,
             long accountsUsed,
             long goalsUsed,
+            boolean manualActivation,
             List<FeatureView> features) {
     }
 
@@ -79,7 +85,7 @@ public class PlanService {
                 plan.isPaid() ? user.getPlanExpiresAt() : null,
                 plan.maxAccounts(), plan.maxGoals(), plan.monthlyAiTokens(),
                 plan.pdfReports(), plan.invoiceImport(), plan.hasCloudAi(),
-                accountCount, goalCount, features);
+                accountCount, goalCount, manualActivation, features);
     }
 
     /** Bloqueia o recurso quando o plano não o inclui. */
@@ -125,13 +131,15 @@ public class PlanService {
     /**
      * Troca o plano do próprio usuário.
      *
-     * Não há cobrança aqui: a ativação do Pro depende do gateway de pagamento,
-     * que ainda não está integrado. Este método existe para o operador e para
-     * os testes; a interface só o usa quando o pagamento for confirmado.
+     * Voltar ao gratuito é sempre possível. Ativar o Pro depende do gateway de pagamento,
+     * ainda não integrado, ou de o operador liberar a ativação manual.
      */
     @Transactional
     public PlanView change(UUID userId, String rawPlan, Integer months) {
         Plan plan = Plan.from(rawPlan);
+        if (plan.isPaid() && !manualActivation) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "A assinatura do Pro ainda não está disponível");
+        }
         User user = users.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Usuário não encontrado"));
         user.setPlan(plan);

@@ -22,7 +22,7 @@ import java.util.UUID;
 public class User {
 
     /** Versão dos termos e da política publicados no site; mude junto com o texto. */
-    public static final String CURRENT_TERMS = "2026-12";
+    public static final String CURRENT_TERMS = "2026-12-24";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

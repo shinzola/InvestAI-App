@@ -44,6 +44,9 @@ public class CopilotService {
 
     @Transactional
     public CopilotAnswer ask(UUID userId, String question) {
+        if (InvestmentAdviceGuard.asksForAdvice(question)) {
+            return new CopilotAnswer(InvestmentAdviceGuard.REFUSAL, Map.of());
+        }
         String q = question.toLowerCase();
         var now = LocalDate.now();
         var month = PeriodRange.ofMonth(now.getYear(), now.getMonthValue());
@@ -113,13 +116,13 @@ public class CopilotService {
                     LlmClient.Message.system(
                             "Você é o assistente financeiro InvestIA. Reescreva a resposta em pt-BR, "
                                     + "tom claro e amigável, usando SOMENTE os números fornecidos. "
-                                    + "Nunca invente valores."),
+                                    + "Nunca invente valores.\n" + InvestmentAdviceGuard.RULE),
                     LlmClient.Message.user("Pergunta: %s%nNúmeros reais: %s%nResposta base: %s"
                             .formatted(question, payload, answer))), List.of());
             String polished = completion == null ? null : completion.content();
             usage.record(userId, config.safeModel(), completion == null ? null : completion.usage());
             if (polished != null && !polished.isBlank()) {
-                answer = polished.trim();
+                answer = InvestmentAdviceGuard.review(polished.trim());
             }
         }
 

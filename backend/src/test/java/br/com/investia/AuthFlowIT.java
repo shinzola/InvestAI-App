@@ -53,7 +53,7 @@ class AuthFlowIT {
         var email = "joao@test.com";
         var register = http.postForEntity("/api/v1/auth/register",
                 Map.of("email", email, "password", "senha-segura-123",
-                        "fullName", "João Silva", "acceptTerms", true), Map.class);
+                        "fullName", "João Silva", "acceptTerms", true, "birthDate", "1990-05-10"), Map.class);
         assertThat(register.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         var login = http.postForEntity("/api/v1/auth/login",
@@ -80,7 +80,7 @@ class AuthFlowIT {
         var email = "maria@test.com";
         http.postForEntity("/api/v1/auth/register",
                 Map.of("email", email, "password", "senha-segura-123",
-                        "fullName", "Maria", "acceptTerms", true), Map.class);
+                        "fullName", "Maria", "acceptTerms", true, "birthDate", "1990-05-10"), Map.class);
 
         var bad = http.postForEntity("/api/v1/auth/login",
                 Map.of("email", email, "password", "errada"), Map.class);

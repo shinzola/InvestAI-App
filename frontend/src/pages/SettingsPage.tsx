@@ -304,8 +304,8 @@ function PlanTab() {
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
         {plan.paid
           ? <button type="button" className="btn" onClick={() => change.mutate({ plan: 'FREE' })} disabled={change.isPending}>Voltar ao gratuito</button>
-          : <button type="button" className="btn-primary" onClick={() => change.mutate({ plan: 'PRO', months: 1 })} disabled={change.isPending}>{change.isPending ? 'Ativando…' : 'Ativar Pro'}</button>}
-        <p className="text-sm text-muted flex-1 min-w-56">A cobrança será feita pelo gateway de pagamento. Por enquanto a ativação aqui é manual.</p>
+          : plan.manualActivation && <button type="button" className="btn-primary" onClick={() => change.mutate({ plan: 'PRO', months: 1 })} disabled={change.isPending}>{change.isPending ? 'Ativando…' : 'Ativar Pro sem cobrança'}</button>}
+        <p className="text-sm text-muted flex-1 min-w-56">{plan.manualActivation ? 'Ativação manual liberada por quem mantém este site. Nada é cobrado.' : 'A assinatura do Pro ainda não está à venda. Nada é cobrado de você.'}</p>
       </div>
     </Card>
   );
@@ -413,7 +413,12 @@ function PasswordCard() {
 
 function PrivacyTab() {
   const { notify } = useToast();
-  const { logout } = useAuth();
+  const { profile, logout, refreshProfile } = useAuth();
+  const marketing = useMutation({
+    mutationFn: (marketingOptIn: boolean) => usersApi.updateProfile({ marketingOptIn }),
+    onSuccess: async () => { await refreshProfile(); notify('success', 'Preferência salva'); },
+    onError: (e) => notify('error', problemDetailMessage(e)),
+  });
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState('');
   const [password, setPassword] = useState('');
@@ -437,9 +442,17 @@ function PrivacyTab() {
         </div>
         <p className="mt-4 text-sm">Saiba como tratamos seus dados na <Link to="/privacidade" className="link">política de privacidade</Link> e nos <Link to="/termos" className="link">termos de uso</Link>.</p>
       </Card>
+      <Card title="Novidades por e-mail">
+        <Switch
+          label="Quero receber novidades e dicas por e-mail"
+          checked={profile?.marketingOptIn ?? false}
+          disabled={!profile || marketing.isPending}
+          onChange={(e) => marketing.mutate(e.target.checked)}
+        />
+      </Card>
       <Card title="Excluir conta">
         <div className="flex flex-wrap items-center gap-4">
-          <p className="flex-1 min-w-56">Apaga sua conta e todos os lançamentos, metas e operações. Não dá para desfazer.</p>
+          <p className="flex-1 min-w-56">Apaga sua conta e todos os lançamentos, metas e operações. Não dá para desfazer. Só os registros de acesso ficam por 6 meses, como a lei exige.</p>
           <button type="button" className="btn-danger" onClick={() => { setTyped(''); setPassword(''); setConfirming(true); }}>Excluir minha conta</button>
         </div>
       </Card>

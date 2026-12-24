@@ -85,6 +85,9 @@ app:
     allowed-models: ${AI_ALLOWED_MODELS:deepseek-flash,deepseek-pro}
     # Cota mensal de tokens por usuário; 0 desativa o limite
     monthly-token-quota: ${AI_MONTHLY_TOKEN_QUOTA:300000}
+  billing:
+    # Libera o Pro sem pagamento, para uso próprio e testes
+    manual-activation: ${PRO_MANUAL_ACTIVATION:false}
   market-data:
     brapi-token: ${BRAPI_TOKEN:}
 

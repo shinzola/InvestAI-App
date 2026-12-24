@@ -1,0 +1,31 @@
+# HTTPS com certificado automático. Preencha DOMAIN no .env e suba com:
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+services:
+  app:
+    environment:
+      COOKIE_SECURE: "true"
+      ALLOWED_ORIGINS: https://${DOMAIN:?preencha DOMAIN no .env}
+
+  web:
+    # O site só pode ser aberto pelo Caddy: a porta 5173 deixa de ser pública
+    ports: !override
+      - "127.0.0.1:5173:80"
+    volumes:
+      - ./deploy/real-ip.conf:/etc/nginx/conf.d/00-real-ip.conf:ro
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?preencha DOMAIN no .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on:
+      - web
+
+volumes:
+  caddydata:

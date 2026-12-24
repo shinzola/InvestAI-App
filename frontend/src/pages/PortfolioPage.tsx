@@ -237,7 +237,7 @@ function AllocationTab() {
   const held = classes.filter((c) => c.currentPct > 0);
   const counts = shareBlocks(held.map((c) => c.currentPct));
   const cells = held.flatMap((c, i) => Array.from({ length: counts[i] }, () => c));
-  const actions = targets.data?.suggestions ?? [];
+  const differences = targets.data?.differences ?? [];
 
   return (
     <div className="grid gap-5 lg:grid-cols-2 items-start">
@@ -277,22 +277,25 @@ function AllocationTab() {
         )}
       </Card>
 
-      <Card title="Para voltar ao alvo">
-        {targets.isLoading ? <SkeletonRows /> : targets.isError ? <ErrorState onRetry={() => void targets.refetch()} /> : !actions.length ? (
-          <EmptyState icon="shield" title={targets.data?.rows.length ? 'Carteira no alvo' : 'Nenhum alvo definido'} subtitle={targets.data?.rows.length ? 'Nenhuma classe está a 5 pontos ou mais do alvo.' : 'Sem alvo por classe não há o que rebalancear.'} />
+      <Card title="Diferença para o seu alvo">
+        {targets.isLoading ? <SkeletonRows /> : targets.isError ? <ErrorState onRetry={() => void targets.refetch()} /> : !differences.length ? (
+          <EmptyState icon="shield" title={targets.data?.rows.length ? 'Carteira no alvo' : 'Nenhum alvo definido'} subtitle={targets.data?.rows.length ? 'Nenhuma classe está a 5 pontos ou mais do alvo.' : 'Sem alvo por classe não há o que comparar.'} />
         ) : (
+          <>
           <table className="table">
-            <thead><tr><th>Classe</th><th>Ajuste</th><th className="right">Valor</th></tr></thead>
+            <thead><tr><th>Classe</th><th>Situação</th><th className="right">Valor</th></tr></thead>
             <tbody>
-              {actions.map((r) => (
+              {differences.map((r) => (
                 <tr key={r.assetClass}>
                   <td className="font-semibold">{assetTypeLabel(r.assetClass)}</td>
-                  <td><span className={r.action === 'AUMENTAR' ? 'tag-success' : 'tag-danger'}>{r.action === 'AUMENTAR' ? 'Aumentar' : 'Reduzir'}</span></td>
+                  <td><span className="tag">{r.side === 'ACIMA' ? 'Acima do alvo' : 'Abaixo do alvo'}</span></td>
                   <td className="right"><Money value={r.amount} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
+          <p className="text-sm text-muted mt-3">Conta feita com o alvo que você definiu e o preço médio das suas compras. Não é recomendação de compra ou venda.</p>
+          </>
         )}
       </Card>
     </div>

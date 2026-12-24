@@ -46,7 +46,7 @@ public class AnalyticsController {
         return analytics.allocation(SecurityUtils.currentUserId());
     }
 
-    @Operation(summary = "Sugestões de rebalanceamento")
+    @Operation(summary = "Diferença entre a carteira e o alvo definido pelo usuário")
     @GetMapping("/rebalancing")
     public Object rebalancing() {
         return analytics.rebalancing(SecurityUtils.currentUserId());

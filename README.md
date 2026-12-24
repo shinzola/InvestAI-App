@@ -36,11 +36,21 @@ docker compose up -d --build
 
 - No firewall, abra só a porta do site (5173). O compose já deixa Postgres, Redis e a API (8080) acessíveis
   apenas pela própria máquina.
-- Use HTTPS assim que tiver um domínio. Em `http://`, a senha viaja sem criptografia.
-- `OPERATOR_NAME` e `PRIVACY_CONTACT` no `.env` aparecem na política de privacidade (`/privacidade`) e nos
-  termos (`/termos`). Preencha, refaça o build e peça uma revisão jurídica dos textos.
+- Use HTTPS assim que tiver um domínio (veja abaixo). Em `http://`, a senha viaja sem criptografia.
+- `OPERATOR_NAME`, `OPERATOR_DOCUMENT`, `OPERATOR_ADDRESS` e `PRIVACY_CONTACT` no `.env` aparecem no rodapé,
+  na política de privacidade (`/privacidade`) e nos termos (`/termos`). Preencha, refaça o build e peça uma revisão jurídica dos textos.
 - Site e API saem do mesmo endereço, então não é preciso configurar CORS. `ALLOWED_ORIGINS` só é
   necessário quando o navegador acessa a API por outro endereço ou quando há HTTPS na frente do nginx.
+
+#### HTTPS
+
+1. Aponte o domínio para o IP do servidor e abra as portas 80 e 443 no firewall. Feche a 5173.
+2. Preencha `DOMAIN` no `.env`, sem `https://`.
+3. Suba com os dois arquivos. O certificado é obtido e renovado sozinho:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+```
 
 ### Desenvolvimento local
 
@@ -70,6 +80,7 @@ Variáveis de ambiente principais (backend):
 | `SESSION_IDLE_MINUTES` | `15` | Encerra a sessão depois deste tempo sem uso |
 | `SESSION_MAX_HOURS` | `12` | Duração máxima da sessão |
 | `COOKIE_SECURE` | `false` | Mude para `true` quando o site estiver em HTTPS |
+| `PRO_MANUAL_ACTIVATION` | `false` | `true` libera o Pro sem pagamento (uso próprio e testes) |
 | `RATE_LIMIT_AUTH_ATTEMPTS` / `RATE_LIMIT_AUTH_WINDOW_MINUTES` | `10` / `10` | Tentativas de login, cadastro e senha por IP |
 | `AI_PROVIDER_URL` / `AI_PROVIDER_KEY` | vazio | LLM opcional (só redige texto) |
 
@@ -124,6 +135,11 @@ Módulos não se importam diretamente: usam **portas** (`TransactionQueryPort`,
 - Bloqueio da conta por 15 minutos após 5 senhas erradas + rate limiting no Redis.
 - CORS restrito, headers de segurança, correlation-id por requisição.
 - LGPD: exportação completa dos dados e exclusão de conta.
+- Registros de acesso (data, hora, IP e porta) em `access_logs`, apagados após 6 meses (Marco Civil, art. 15).
+  Eles permanecem depois da exclusão da conta. Entregue a terceiros só com ordem judicial.
+- Cadastro só para maiores de 18 anos, conferido no servidor.
+- O assistente recusa pedidos de recomendação de investimento (`InvestmentAdviceGuard`), atividade regulada pela CVM.
+- `/licencas.txt` é gerado no build com as licenças do que vai para o navegador.
 
 ---
 

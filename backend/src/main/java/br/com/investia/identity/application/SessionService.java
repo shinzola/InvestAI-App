@@ -7,6 +7,7 @@ import br.com.investia.identity.infrastructure.jpa.RefreshTokenRecord;
 import br.com.investia.identity.infrastructure.jpa.UserJpaRepository;
 import br.com.investia.shared.audit.AuditService;
 import br.com.investia.shared.domain.ApiException;
+import br.com.investia.shared.web.ClientIp;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,18 +31,19 @@ public class SessionService {
     private final TokenGenerator tokens;
     private final SessionPolicy policy;
     private final AuditService audit;
+    private final AccessLogService accessLog;
 
     public record Session(TokenResponse body, String refreshToken) {
     }
 
     @Transactional
-    public Session open(User user) {
-        return issue(user, UUID.randomUUID(), Instant.now(), Instant.now());
+    public Session open(User user, ClientIp.Address from) {
+        return issue(user, UUID.randomUUID(), Instant.now(), Instant.now(), from);
     }
 
     /** O erro não desfaz a transação: o reuso de um token precisa derrubar todas as sessões. */
     @Transactional(noRollbackFor = ApiException.class)
-    public Session renew(String refreshToken, String ip) {
+    public Session renew(String refreshToken, ClientIp.Address from) {
         Instant now = Instant.now();
         RefreshTokenRecord stored = blank(refreshToken) ? null
                 : refreshTokens.findByTokenHash(tokens.sha256(refreshToken)).orElse(null);
@@ -54,7 +56,7 @@ public class SessionService {
             }
             if (stored.getRotatedAt().plus(ROTATION_GRACE).isBefore(now)) {
                 refreshTokens.revokeAllByUserId(stored.getUserId(), now);
-                audit.record(stored.getUserId(), "REFRESH_TOKEN_REUSE", "refresh_tokens", stored.getId(), ip, null);
+                audit.record(stored.getUserId(), "REFRESH_TOKEN_REUSE", "refresh_tokens", stored.getId(), from.ip(), null);
                 throw expired();
             }
         } else {
@@ -63,7 +65,7 @@ public class SessionService {
             refreshTokens.save(stored);
         }
         User user = users.findById(stored.getUserId()).orElseThrow(SessionService::expired);
-        return issue(user, stored.getSessionId(), stored.getSessionStartedAt(), now);
+        return issue(user, stored.getSessionId(), stored.getSessionStartedAt(), now, from);
     }
 
     @Transactional
@@ -74,7 +76,8 @@ public class SessionService {
         }
     }
 
-    private Session issue(User user, UUID sessionId, Instant startedAt, Instant now) {
+    private Session issue(User user, UUID sessionId, Instant startedAt, Instant now, ClientIp.Address from) {
+        accessLog.record(user.getId(), sessionId, from, now);
         String refresh = tokens.newOpaqueToken();
         refreshTokens.save(RefreshTokenRecord.builder()
                 .userId(user.getId())

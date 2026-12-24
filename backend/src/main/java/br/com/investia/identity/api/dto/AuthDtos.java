@@ -17,7 +17,7 @@ public final class AuthDtos {
             @NotNull @AssertTrue(message = "É necessário aceitar os termos de uso e a política de privacidade")
             Boolean acceptTerms,
             @Pattern(regexp = "[0-9+() .-]{0,32}", message = "Telefone inválido") String phone,
-            @Past LocalDate birthDate,
+            @NotNull(message = "Informe sua data de nascimento") @Adult LocalDate birthDate,
             @Pattern(regexp = "[A-Za-z]{2}", message = "País inválido") String country,
             Boolean marketingOptIn,
             @Pattern(regexp = "CONSERVADOR|MODERADO|ARROJADO") String investorProfile,
@@ -54,14 +54,16 @@ public final class AuthDtos {
             String phone,
             LocalDate birthDate,
             String country,
-            boolean marketingOptIn) {
+            boolean marketingOptIn,
+            boolean termsPending) {
     }
 
     public record UpdateProfileRequest(
             @Pattern(regexp = "CONSERVADOR|MODERADO|ARROJADO") String investorProfile,
             @Pattern(regexp = "BASIC|ADVANCED") String experienceLevel,
             @Size(max = 60) String timezone,
-            @Min(0) java.math.BigDecimal desiredMonthlyIncome) {
+            @Min(0) java.math.BigDecimal desiredMonthlyIncome,
+            Boolean marketingOptIn) {
     }
 
     public record ChangePasswordRequest(
