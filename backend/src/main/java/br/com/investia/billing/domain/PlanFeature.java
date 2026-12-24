@@ -4,7 +4,7 @@ package br.com.investia.billing.domain;
 public enum PlanFeature {
 
     PDF_REPORTS("Relatórios em PDF"),
-    INVOICE_IMPORT("Leitura de faturas por IA"),
+    INVOICE_IMPORT("Leitura de faturas em PDF"),
     CLOUD_AI("Assistente com IA na nuvem"),
     UNLIMITED_ACCOUNTS("Contas ilimitadas"),
     UNLIMITED_GOALS("Metas ilimitadas");

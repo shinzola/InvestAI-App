@@ -28,7 +28,7 @@ const PLANS = [
   {
     id: 'free', name: 'Gratuito', price: 'R$ 0', period: 'para sempre', note: 'Comece sem cartão', cta: 'Criar conta grátis', icon: 'coin' as IconName,
     features: ['Até 3 contas e 3 metas', 'Planejamento e entradas ilimitados', 'Relatórios em CSV', 'Assistente no modo local'],
-    missing: ['Assistente com IA na nuvem', 'Relatórios em PDF', 'Leitura de faturas por IA'],
+    missing: ['Assistente com IA na nuvem', 'Relatórios em PDF', 'Leitura de faturas em PDF'],
   },
   {
     id: 'pro', name: 'Pro', price: 'R$ 29,90', period: 'por mês', note: 'Ainda não está à venda', cta: 'Começar no gratuito', icon: 'coins' as IconName,
@@ -46,7 +46,7 @@ const FAQ = [
   { q: 'Preciso conectar minha conta do banco?', a: 'Não. Você lança o que quiser à mão ou pede ao assistente. A integração com Open Finance está no roteiro, mas nada é obrigatório.' },
   { q: 'Como funciona o pagamento?', a: 'Hoje nada é cobrado: só o plano gratuito está aberto. Os preços do Pro são os previstos. Quando a assinatura abrir, você verá o valor, a renovação e como cancelar antes de confirmar, e terá 7 dias para desistir com devolução total.' },
   { q: 'Qual a diferença entre o modo básico e o avançado?', a: 'O básico é para quem quer só controlar os gastos: entradas, planejamento e relatórios. O avançado acrescenta metas, carteira, proventos e o cálculo de quanto sobra para investir. Ele não recomenda onde investir. Você escolhe no cadastro e troca quando quiser em Ajustes.' },
-  { q: 'O que são os 300 mil tokens do plano Pro?', a: 'É a cota mensal de conversa com o assistente: dá cerca de 2.400 mensagens por mês. Passando disso, o assistente continua respondendo no modo local, sem cobrança extra.' },
+  { q: 'O que são os 300 mil tokens do plano Pro?', a: 'É a cota mensal de uso da IA. Cada mensagem gasta tokens com o seu texto, a resposta, a conversa recente e o resumo das suas contas. Estimamos de 60 a 130 mensagens por mês: consultas gastam menos, registros e conversas longas gastam mais. O consumo aparece em Ajustes. Ao atingir a cota, o assistente continua respondendo no modo local, sem cobrança extra.' },
   { q: 'Meus dados ficam seguros?', a: 'A senha é guardada com hash, a sessão termina se você ficar parado ou fechar o navegador e você pode exportar ou excluir seus dados em Ajustes, conforme a LGPD.' },
   { q: 'Posso usar no celular?', a: 'Sim. A interface é responsiva e funciona no navegador do celular, sem instalar nada.' },
 ];

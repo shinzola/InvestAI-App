@@ -279,7 +279,7 @@ const PLAN_ROWS = [
   ['Metas', '3', 'Ilimitadas'],
   ['Assistente', 'Modo local', 'IA, 300 mil tokens por mês'],
   ['Relatórios', 'CSV', 'CSV e PDF'],
-  ['Leitura de faturas', 'Não incluída', 'PDF por IA'],
+  ['Leitura de faturas', 'Não incluída', 'Em PDF'],
 ];
 
 function PlanTab() {
