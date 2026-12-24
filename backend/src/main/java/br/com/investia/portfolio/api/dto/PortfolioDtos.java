@@ -58,7 +58,7 @@ public final class PortfolioDtos {
     public record QuoteRequest(
             @NotNull LocalDate date,
             @NotNull @DecimalMin("0.00000001") BigDecimal price,
-            String source) {
+            @Size(max = 40) String source) {
     }
 
     public record QuoteLookupResponse(String ticker, BigDecimal price, String updatedAt, String source) {

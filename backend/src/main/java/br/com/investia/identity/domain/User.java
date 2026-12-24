@@ -21,6 +21,9 @@ import java.util.UUID;
 @Builder
 public class User {
 
+    /** Versão dos termos e da política publicados no site; mude junto com o texto. */
+    public static final String CURRENT_TERMS = "2026-12";
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -46,6 +49,9 @@ public class User {
 
     @Column(name = "accepted_terms_at")
     private Instant acceptedTermsAt;
+
+    @Column(name = "terms_version", length = 20)
+    private String termsVersion;
 
     @Column(length = 32)
     private String phone;
@@ -93,6 +99,11 @@ public class User {
 
     /** Registra tentativa falha; bloqueia após max tentativas por lockDuration. */
     public void registerFailure(int max, java.time.Duration lockDuration, Instant now) {
+        if (lockedUntil != null && !lockedUntil.isAfter(now)) {
+            // o bloqueio anterior já foi cumprido: a contagem recomeça
+            failedAttempts = 0;
+            lockedUntil = null;
+        }
         failedAttempts++;
         if (failedAttempts >= max) {
             status = UserStatus.LOCKED;

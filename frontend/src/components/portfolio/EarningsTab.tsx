@@ -8,7 +8,7 @@ import { Meter } from '../ui/Progress';
 import { useToast } from '../ui/Toast';
 import { problemDetailMessage } from '../../services/api';
 import { DIVIDEND_TYPE_LABELS } from '../../lib/labels';
-import { formatDate, todayInput } from '../../utils/format';
+import { formatDate, perUnit, todayInput } from '../../utils/format';
 
 export function EarningsTab() {
   const qc = useQueryClient();
@@ -59,7 +59,7 @@ export function EarningsTab() {
                     <tr key={item.assetId}>
                       <td className="font-semibold">{item.ticker}</td>
                       <td className="right max-sm:hidden">{item.quantity.toLocaleString('pt-BR')}</td>
-                      <td className="right">{item.lastPaymentPerUnit == null ? 'Sem dado' : brl(item.lastPaymentPerUnit)}</td>
+                      <td className="right">{item.lastPaymentPerUnit == null ? 'Sem dado' : perUnit(item.lastPaymentPerUnit)}</td>
                       <td className="right max-sm:hidden">{item.lastPaymentDate ? formatDate(item.lastPaymentDate) : 'Sem dado'}</td>
                       <td className="right font-semibold">{item.estimatedMonthly == null ? 'Indisponível' : brl(item.estimatedMonthly)}</td>
                     </tr>

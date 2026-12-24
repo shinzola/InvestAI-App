@@ -226,7 +226,8 @@ public class ReportService {
             return "";
         }
         String clean = value.replace('\n', ' ').replace('\r', ' ').replace(';', ',');
-        return clean;
+        // planilhas executam texto que começa assim como fórmula; o apóstrofo o mantém como texto
+        return clean.matches("\\s*[=+\\-@\\t].*") ? "'" + clean : clean;
     }
 
     private static String clip(String value, int max) {

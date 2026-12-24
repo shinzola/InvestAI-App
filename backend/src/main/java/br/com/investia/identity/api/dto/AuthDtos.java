@@ -11,13 +11,14 @@ public final class AuthDtos {
     }
 
     public record RegisterRequest(
-            @Email @NotBlank String email,
-            @NotBlank @Size(min = 8, max = 72) String password,
+            @Email @NotBlank @Size(max = 255) String email,
+            @NotNull @StrongPassword String password,
             @NotBlank @Size(max = 255) String fullName,
-            @NotNull Boolean acceptTerms,
-            @Size(max = 32) String phone,
+            @NotNull @AssertTrue(message = "É necessário aceitar os termos de uso e a política de privacidade")
+            Boolean acceptTerms,
+            @Pattern(regexp = "[0-9+() .-]{0,32}", message = "Telefone inválido") String phone,
             @Past LocalDate birthDate,
-            @Size(min = 2, max = 2) String country,
+            @Pattern(regexp = "[A-Za-z]{2}", message = "País inválido") String country,
             Boolean marketingOptIn,
             @Pattern(regexp = "CONSERVADOR|MODERADO|ARROJADO") String investorProfile,
             @Pattern(regexp = "BASIC|ADVANCED") String experienceLevel,
@@ -25,19 +26,19 @@ public final class AuthDtos {
     }
 
     public record LoginRequest(
-            @Email @NotBlank String email,
-            @NotBlank String password) {
+            @Email @NotBlank @Size(max = 255) String email,
+            @NotBlank @Size(max = 200) String password) {
     }
 
-    public record RefreshRequest(@NotBlank String refreshToken) {
+    public record RefreshRequest(@NotBlank @Size(max = 200) String refreshToken) {
     }
 
-    public record ForgotPasswordRequest(@Email @NotBlank String email) {
+    public record ForgotPasswordRequest(@Email @NotBlank @Size(max = 255) String email) {
     }
 
     public record ResetPasswordRequest(
-            @NotBlank String token,
-            @NotBlank @Size(min = 8, max = 72) String newPassword) {
+            @NotBlank @Size(max = 200) String token,
+            @NotNull @StrongPassword String newPassword) {
     }
 
     public record TokenResponse(String accessToken, String refreshToken, long expiresInMinutes) {
@@ -61,12 +62,16 @@ public final class AuthDtos {
     public record UpdateProfileRequest(
             @Pattern(regexp = "CONSERVADOR|MODERADO|ARROJADO") String investorProfile,
             @Pattern(regexp = "BASIC|ADVANCED") String experienceLevel,
-            String timezone,
+            @Size(max = 60) String timezone,
             @Min(0) java.math.BigDecimal desiredMonthlyIncome) {
     }
 
     public record ChangePasswordRequest(
-            @NotBlank String currentPassword,
-            @NotBlank @Size(min = 8, max = 72) String newPassword) {
+            @NotBlank @Size(max = 200) String currentPassword,
+            @NotNull @StrongPassword String newPassword) {
+    }
+
+    /** Excluir a conta não tem volta: exige a senha, não só uma sessão aberta. */
+    public record DeleteAccountRequest(@NotBlank @Size(max = 200) String password) {
     }
 }

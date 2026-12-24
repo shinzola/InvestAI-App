@@ -79,6 +79,9 @@ public class TransactionController {
     public ResponseEntity<Void> addAttachment(@PathVariable UUID id,
                                               @RequestParam String fileName,
                                               @RequestParam String url) {
+        if (!url.matches("https://\\S{4,1000}") || fileName.isBlank() || fileName.length() > 200) {
+            throw br.com.investia.shared.domain.ApiException.business("O comprovante precisa de um nome e de um link https");
+        }
         service.addAttachment(SecurityUtils.currentUserId(), id, fileName, contentTypeOf(url), url);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }

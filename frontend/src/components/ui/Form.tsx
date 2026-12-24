@@ -37,7 +37,9 @@ export function Field({ label, error, hint, children }: {
  */
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className, ...props }, ref) {
-    return <input ref={ref} className={clsx('input', className)} {...props} />;
+    // Limites iguais aos do servidor; cada campo pode definir o seu.
+    const limits = props.type === 'number' ? { max: 999_999_999_999 } : props.type === 'date' ? { max: '2100-12-31' } : { maxLength: 255 };
+    return <input ref={ref} className={clsx('input', className)} {...limits} {...props} />;
   },
 );
 

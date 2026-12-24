@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import br.com.investia.portfolio.api.dto.PortfolioDtos.AssetSearchResult;
 
@@ -99,6 +100,17 @@ public class BrapiQuoteClient {
     /** Último provento efetivamente pago por símbolo; eventos futuros e amortizações são excluídos. */
     public Map<String, PaidDistribution> lastPaidDistributions(List<String> symbols, boolean funds) {
         if (symbols == null || symbols.isEmpty()) return Map.of();
+        try {
+            Map<String, PaidDistribution> latest = new LinkedHashMap<>();
+            paidDistributions(symbols, funds).forEach((ticker, payments) -> latest.put(ticker, payments.get(0)));
+            return latest;
+        } catch (ApiException e) {
+            return Map.of();
+        }
+    }
+
+    /** Pagamentos já realizados por símbolo, do mais recente ao mais antigo. */
+    public Map<String, List<PaidDistribution>> paidDistributions(List<String> symbols, boolean funds) {
         String endpoint = funds
                 ? "https://brapi.dev/api/v2/fii/dividends?symbols="
                 : "https://brapi.dev/api/v2/stocks/dividends?symbols=";
@@ -111,64 +123,67 @@ public class BrapiQuoteClient {
         if (!apiToken.isBlank()) request.header("Authorization", "Bearer " + apiToken);
         try {
             HttpResponse<String> response = httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                log.warn("Consulta de últimos proventos na brapi retornou HTTP {}", response.statusCode());
-                return Map.of();
+            int status = response.statusCode();
+            if (status == 401 || status == 402 || status == 403) {
+                throw unavailable("O provedor só libera os proventos deste ativo com uma chave (BRAPI_TOKEN)");
             }
-            JsonNode root = mapper.readTree(response.body());
-            Map<String, PaidDistribution> latest = new LinkedHashMap<>();
-            if (funds) {
-                JsonNode events = root.path("dividends");
-                if (events.isArray()) {
-                    for (JsonNode event : events) {
-                        if (!"RENDIMENTO".equalsIgnoreCase(event.path("label").asText())) continue;
-                        String ticker = event.path("symbol").asText("").toUpperCase();
-                        BigDecimal rate = event.path("rawRate").isNumber()
-                                ? event.path("rawRate").decimalValue()
-                                : event.path("rate").isNumber() ? event.path("rate").decimalValue() : null;
-                        recordPaid(latest, ticker, event.path("paymentDate").asText(""), rate);
-                    }
-                }
-            } else {
-                JsonNode results = root.path("results");
-                if (results.isArray()) {
-                    for (JsonNode result : results) {
-                        String ticker = result.path("symbol").asText("").toUpperCase();
-                        JsonNode events = result.path("data").path("cashDividends");
-                        if (!events.isArray()) continue;
-                        for (JsonNode event : events) {
-                            String label = event.path("label").asText("");
-                            if (!"DIVIDENDO".equalsIgnoreCase(label) && !"JCP".equalsIgnoreCase(label)) continue;
-                            BigDecimal rate = event.path("rawRate").isNumber()
-                                    ? event.path("rawRate").decimalValue()
-                                    : event.path("rate").isNumber() ? event.path("rate").decimalValue() : null;
-                            recordPaid(latest, ticker, event.path("paymentDate").asText(""), rate);
-                        }
-                    }
-                }
+            if (status == 404) return Map.of();
+            if (status < 200 || status >= 300) {
+                log.warn("Consulta de proventos na brapi retornou HTTP {}", status);
+                throw unavailable("Não foi possível consultar os proventos agora");
             }
-            return latest;
+            return parsePaid(mapper.readTree(response.body()), funds, LocalDate.now());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.warn("Consulta de proventos interrompida");
-            return Map.of();
-        } catch (IOException | RuntimeException e) {
-            log.warn("Falha ao consultar últimos proventos na brapi: {}", e.getMessage());
-            return Map.of();
+            throw unavailable("Consulta de proventos interrompida");
+        } catch (IOException e) {
+            log.warn("Falha ao consultar proventos na brapi: {}", e.getMessage());
+            throw unavailable("Não foi possível consultar os proventos agora");
         }
     }
 
-    private static void recordPaid(Map<String, PaidDistribution> latest, String ticker,
-                                   String rawDate, BigDecimal rate) {
-        if (ticker.isBlank() || rate == null || rate.signum() <= 0 || rawDate.length() < 10) return;
+    private static ApiException unavailable(String message) {
+        return new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, message);
+    }
+
+    /** Soma o que foi pago no mesmo dia (dividendo e JCP) e ignora o que ainda não foi pago. */
+    static Map<String, List<PaidDistribution>> parsePaid(JsonNode root, boolean funds, LocalDate today) {
+        Map<String, TreeMap<LocalDate, BigDecimal>> paid = new LinkedHashMap<>();
+        if (funds) {
+            for (JsonNode event : root.path("dividends")) {
+                if ("RENDIMENTO".equalsIgnoreCase(event.path("label").asText())) {
+                    addPaid(paid, event.path("symbol").asText(""), event, today);
+                }
+            }
+        } else {
+            for (JsonNode result : root.path("results")) {
+                for (JsonNode event : result.path("data").path("cashDividends")) {
+                    String label = event.path("label").asText("");
+                    if ("DIVIDENDO".equalsIgnoreCase(label) || "JCP".equalsIgnoreCase(label)) {
+                        addPaid(paid, result.path("symbol").asText(""), event, today);
+                    }
+                }
+            }
+        }
+        Map<String, List<PaidDistribution>> history = new LinkedHashMap<>();
+        paid.forEach((ticker, days) -> history.put(ticker, days.descendingMap().entrySet().stream()
+                .map(day -> new PaidDistribution(day.getKey(), day.getValue())).toList()));
+        return history;
+    }
+
+    private static void addPaid(Map<String, TreeMap<LocalDate, BigDecimal>> paid, String ticker,
+                                JsonNode event, LocalDate today) {
+        JsonNode rateNode = event.path("rawRate").isNumber() ? event.path("rawRate") : event.path("rate");
+        String rawDate = event.path("paymentDate").asText("");
+        if (ticker.isBlank() || !rateNode.isNumber() || rateNode.decimalValue().signum() <= 0
+                || rawDate.length() < 10) {
+            return;
+        }
         try {
             LocalDate date = LocalDate.parse(rawDate.substring(0, 10));
-            if (date.isAfter(LocalDate.now())) return;
-            PaidDistribution current = latest.get(ticker);
-            if (current == null || date.isAfter(current.paymentDate())) {
-                latest.put(ticker, new PaidDistribution(date, rate));
-            } else if (date.equals(current.paymentDate())) {
-                latest.put(ticker, new PaidDistribution(date, current.perUnit().add(rate)));
+            if (!date.isAfter(today)) {
+                paid.computeIfAbsent(ticker.toUpperCase(), t -> new TreeMap<>())
+                        .merge(date, rateNode.decimalValue(), BigDecimal::add);
             }
         } catch (java.time.format.DateTimeParseException ignored) {
             // Respostas sem uma data de pagamento válida não contam como pagamento realizado.

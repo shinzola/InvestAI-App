@@ -13,6 +13,7 @@ import br.com.investia.planning.infrastructure.jpa.PlannedExpenseJpaRepository;
 import br.com.investia.shared.domain.ApiException;
 import br.com.investia.shared.domain.BusinessException;
 import br.com.investia.shared.domain.Money;
+import br.com.investia.transactions.application.CategoryService;
 import br.com.investia.transactions.application.TransactionQueryPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class PlanningService {
     private final CreditCardJpaRepository creditCards;
     private final GoalJpaRepository goals;
     private final GoalContributionJpaRepository contributions;
+    private final CategoryService categories;
 
     @Transactional(readOnly = true)
     public List<PlannedExpenseResponse> list(UUID userId, int year, int month) {
@@ -70,7 +72,7 @@ public class PlanningService {
                     .kind(req.kind())
                     .status(req.status() == null ? PlannedExpenseStatus.PLANNED : req.status())
                     .notes(req.notes())
-                    .cardAccountId(req.cardAccountId())
+                    .cardAccountId(cardOf(req))
                     .seriesId(seriesId)
                     .installmentNumber(months > 1 ? i + 1 : null)
                     .installmentTotal(months > 1 ? months : null)
@@ -101,7 +103,7 @@ public class PlanningService {
         PlannedExpense e = find(userId, id);
         BigDecimal previousAmount = e.getAmount().value();
         boolean cardChanged = e.getKind() != req.kind()
-                || !Objects.equals(e.getCardAccountId(), req.cardAccountId());
+                || !Objects.equals(e.getCardAccountId(), cardOf(req));
         if (cardChanged && e.getStatus() != PlannedExpenseStatus.PAID) {
             // O gasto sai do cartão antigo: devolve o limite que consumia lá.
             adjustLimit(e, previousAmount);
@@ -113,7 +115,7 @@ public class PlanningService {
         e.setKind(req.kind());
         e.setStatus(req.status() == null ? e.getStatus() : req.status());
         e.setNotes(req.notes());
-        e.setCardAccountId(req.cardAccountId());
+        e.setCardAccountId(cardOf(req));
         applyInvoiceDates(e, isInvoicePayment(req));
         PlannedExpense saved = planned.save(e);
         if (cardChanged) {
@@ -245,6 +247,9 @@ public class PlanningService {
      * consumido e o limite devolvido quando a fatura é paga.
      */
     private void requireCardWhenCredit(UUID userId, PlannedExpenseRequest req) {
+        if (req.categoryId() != null) {
+            categories.find(userId, req.categoryId()); // garante posse da categoria
+        }
         if (req.kind() != PlannedExpenseKind.CREDIT_CARD) {
             return;
         }
@@ -254,6 +259,11 @@ public class PlanningService {
         if (creditCards.findByUserIdAndAccountId(userId, req.cardAccountId()).isEmpty()) {
             throw new BusinessException("Esta conta não tem cartão de crédito cadastrado");
         }
+    }
+
+    /** Só o gasto no cartão guarda a conta, que já foi conferida acima. */
+    private static UUID cardOf(PlannedExpenseRequest req) {
+        return req.kind() == PlannedExpenseKind.CREDIT_CARD ? req.cardAccountId() : null;
     }
 
     private boolean isInvoicePayment(PlannedExpenseRequest req) {

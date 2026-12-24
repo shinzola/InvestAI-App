@@ -5,6 +5,7 @@ import br.com.investia.identity.application.AuthService;
 import br.com.investia.identity.domain.User;
 import br.com.investia.identity.application.JwtService;
 import br.com.investia.shared.web.CorrelationIdFilter;
+import br.com.investia.shared.web.ClientIp;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -68,7 +69,6 @@ public class AuthController {
     }
 
     private String clientIp(HttpServletRequest http) {
-        String fwd = http.getHeader("X-Forwarded-For");
-        return fwd != null ? fwd.split(",")[0].trim() : http.getRemoteAddr();
+        return ClientIp.of(http);
     }
 }

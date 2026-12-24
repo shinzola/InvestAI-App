@@ -18,6 +18,11 @@ public class AuditService {
     private final AuditLogJpaRepository repository;
     private final ObjectMapper objectMapper;
 
+    /** Tira dos registros antigos o que identifica o titular que excluiu a conta. */
+    public void anonymize(UUID userId) {
+        repository.anonymize(userId);
+    }
+
     public void record(UUID userId, String action, String entity, UUID entityId,
                        String ip, Map<String, Object> payload) {
         try {

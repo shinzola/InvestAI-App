@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Download, Pencil, Plus } from 'pixelarticons/react';
 import { clsx } from 'clsx';
+import { Link } from 'react-router-dom';
 import { accountsApi, aiSettingsApi, categoriesApi, planApi, usersApi } from '../services/endpoints';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton, SkeletonRows } from '../components/ui/Card';
 import { brl, Field, Input, Modal, Money, Select, Switch } from '../components/ui/Form';
+import { PasswordInput, PasswordRules } from '../components/ui/PasswordInput';
 import { Meter } from '../components/ui/Progress';
+import { newPassword } from '../lib/password';
 import { Icon } from '../components/pixel/Sprite';
 import { useAuth } from '../contexts/AuthContext';
 import { usePlan } from '../hooks/usePlan';
@@ -27,7 +30,7 @@ const TAB_INFO: Record<Tab, { label: string; icon: IconName }> = {
   categorias: { label: 'Categorias', icon: 'folder' },
   plano: { label: 'Plano', icon: 'gem' },
   assistente: { label: 'Assistente', icon: 'robot' },
-  privacidade: { label: 'Privacidade', icon: 'shield' },
+  privacidade: { label: 'Privacidade e segurança', icon: 'shield' },
 };
 
 export function SettingsPage() {
@@ -369,42 +372,85 @@ function AssistantTab({ onUpgrade }: { onUpgrade: () => void }) {
   );
 }
 
+/** Trocar a senha derruba todas as sessões; esta entra de novo com a senha nova. */
+function PasswordCard() {
+  const { notify } = useToast();
+  const { profile, login } = useAuth();
+  const [form, setForm] = useState({ current: '', next: '', confirm: '' });
+  const [error, setError] = useState<{ field: 'next' | 'confirm'; message: string } | null>(null);
+  const change = useMutation({
+    mutationFn: async () => {
+      await usersApi.changePassword({ currentPassword: form.current, newPassword: form.next });
+      if (profile) await login(profile.email, form.next);
+    },
+    onSuccess: () => { notify('success', 'Senha trocada. Os outros aparelhos precisarão entrar de novo'); setForm({ current: '', next: '', confirm: '' }); },
+    onError: (e) => notify('error', problemDetailMessage(e)),
+  });
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const check = newPassword.safeParse(form.next);
+    if (!check.success) return setError({ field: 'next', message: check.error.issues[0].message });
+    if (form.next !== form.confirm) return setError({ field: 'confirm', message: 'As senhas não são iguais' });
+    setError(null);
+    change.mutate();
+  };
+  return (
+    <Card title="Trocar senha">
+      <form className="space-y-4" onSubmit={submit} noValidate>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Senha atual"><PasswordInput autoComplete="current-password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} /></Field>
+          <Field label="Senha nova" error={error?.field === 'next' ? error.message : undefined}><PasswordInput autoComplete="new-password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} /></Field>
+          <Field label="Repita a senha nova" error={error?.field === 'confirm' ? error.message : undefined}><PasswordInput autoComplete="new-password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} /></Field>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PasswordRules value={form.next} />
+          <button className="btn-primary" disabled={!form.current || !form.next || change.isPending}>{change.isPending ? 'Trocando…' : 'Trocar senha'}</button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 function PrivacyTab() {
   const { notify } = useToast();
   const { logout } = useAuth();
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState('');
+  const [password, setPassword] = useState('');
   const exportData = useMutation({
     mutationFn: () => usersApi.exportData(),
     onSuccess: ({ data }) => downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'investia-dados.json'),
     onError: (e) => notify('error', problemDetailMessage(e)),
   });
   const remove = useMutation({
-    mutationFn: () => usersApi.deleteAccount(),
+    mutationFn: () => usersApi.deleteAccount(password),
     onSuccess: () => { notify('success', 'Conta excluída'); logout(); },
     onError: (e) => notify('error', problemDetailMessage(e)),
   });
   return (
     <>
+      <PasswordCard />
       <Card title="Seus dados (LGPD)">
         <div className="flex flex-wrap items-center gap-4">
           <p className="flex-1 min-w-56">Baixe tudo o que o InvestIA guarda sobre você, em um arquivo JSON.</p>
           <button type="button" className="btn" onClick={() => exportData.mutate()} disabled={exportData.isPending}><Download aria-hidden /> Exportar meus dados</button>
         </div>
+        <p className="mt-4 text-sm">Saiba como tratamos seus dados na <Link to="/privacidade" className="link">política de privacidade</Link> e nos <Link to="/termos" className="link">termos de uso</Link>.</p>
       </Card>
       <Card title="Excluir conta">
         <div className="flex flex-wrap items-center gap-4">
           <p className="flex-1 min-w-56">Apaga sua conta e todos os lançamentos, metas e operações. Não dá para desfazer.</p>
-          <button type="button" className="btn-danger" onClick={() => { setTyped(''); setConfirming(true); }}>Excluir minha conta</button>
+          <button type="button" className="btn-danger" onClick={() => { setTyped(''); setPassword(''); setConfirming(true); }}>Excluir minha conta</button>
         </div>
       </Card>
       <Modal open={confirming} title="Excluir sua conta?" onClose={() => setConfirming(false)}>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (typed === 'EXCLUIR') remove.mutate(); }}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (typed === 'EXCLUIR' && password) remove.mutate(); }}>
           <p>Todos os seus dados serão apagados de forma permanente. Se quiser uma cópia, exporte antes.</p>
           <Field label="Digite EXCLUIR para confirmar"><Input autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} /></Field>
+          <Field label="Sua senha"><PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className="btn" onClick={() => setConfirming(false)}>Manter minha conta</button>
-            <button className="btn-danger" disabled={typed !== 'EXCLUIR' || remove.isPending}>{remove.isPending ? 'Excluindo…' : 'Excluir tudo'}</button>
+            <button className="btn-danger" disabled={typed !== 'EXCLUIR' || !password || remove.isPending}>{remove.isPending ? 'Excluindo…' : 'Excluir tudo'}</button>
           </div>
         </form>
       </Modal>

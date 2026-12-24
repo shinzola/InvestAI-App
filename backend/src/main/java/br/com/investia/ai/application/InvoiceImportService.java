@@ -4,6 +4,7 @@ import br.com.investia.planning.api.dto.PlanningDtos.PlannedExpenseRequest;
 import br.com.investia.planning.api.dto.PlanningDtos.PlannedExpenseResponse;
 import br.com.investia.planning.application.PlanningService;
 import br.com.investia.planning.domain.PlannedExpenseKind;
+import br.com.investia.shared.domain.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.Loader;
@@ -43,6 +44,9 @@ public class InvoiceImportService {
             "(?i)\\b(total|subtotal|saldo|limite|disponível|disponivel|pagamento|"
                     + "vencimento|fechamento|fatura|encargos|juros|iof|anuidade|resumo)\\b");
     private static final int MAX_ITEMS = 100;
+    private static final int MAX_PAGES = 40;
+    private static final int MAX_TEXT = 500_000;
+    private static final int MAX_LINE = 500;
 
     private final PlanningService planning;
 
@@ -62,7 +66,7 @@ public class InvoiceImportService {
 
         for (String rawLine : text.split("\\R")) {
             String line = rawLine.trim();
-            if (line.length() < 4 || NOISE.matcher(line).find()) {
+            if (line.length() < 4 || line.length() > MAX_LINE || NOISE.matcher(line).find()) {
                 continue;
             }
             Matcher amountMatcher = AMOUNT_AT_END.matcher(line);
@@ -110,17 +114,35 @@ public class InvoiceImportService {
         String name = safeName(file).toLowerCase(Locale.ROOT);
         byte[] bytes = file.getBytes();
         if (name.endsWith(".pdf")) {
+            // confere o conteúdo, não só a extensão
+            if (!new String(bytes, 0, Math.min(bytes.length, 1024), StandardCharsets.ISO_8859_1).contains("%PDF-")) {
+                throw new BusinessException("Este arquivo não é um PDF válido");
+            }
             try (PDDocument doc = Loader.loadPDF(bytes)) {
                 PDFTextStripper stripper = new PDFTextStripper();
-                return stripper.getText(doc);
+                stripper.setEndPage(MAX_PAGES);
+                return limited(stripper.getText(doc));
+            } catch (IOException e) {
+                throw new BusinessException("Não consegui ler o PDF. Verifique se ele tem senha ou está danificado");
             }
         }
-        return new String(bytes, StandardCharsets.UTF_8);
+        if (!name.endsWith(".txt") && !name.endsWith(".csv")) {
+            throw new BusinessException("Envie a fatura em PDF, TXT ou CSV");
+        }
+        return limited(new String(bytes, StandardCharsets.UTF_8).replace("\u0000", ""));
+    }
+
+    private static String limited(String text) {
+        return text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text;
     }
 
     private static String safeName(MultipartFile file) {
         String n = file.getOriginalFilename();
-        return n == null || n.isBlank() ? "fatura" : n;
+        if (n == null || n.isBlank()) {
+            return "fatura";
+        }
+        String clean = n.replaceAll("[\\p{Cntrl}<>\"\\\\/]", "_");
+        return clean.length() > 100 ? clean.substring(clean.length() - 100) : clean;
     }
 
     private static BigDecimal toAmount(String raw) {

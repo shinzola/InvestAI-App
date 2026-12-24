@@ -23,8 +23,8 @@ public final class TransactionDtos {
             @NotNull @DecimalMin("0.01") BigDecimal amount,
             @NotNull LocalDate date,
             @NotBlank @Size(max = 255) String description,
-            String notes,
-            @Size(max = 10) java.util.List<String> tags,
+            @Size(max = 1000) String notes,
+            @Size(max = 10) java.util.List<@Size(max = 40) String> tags,
             TransactionStatus status,
             br.com.investia.transactions.domain.IncomeKind incomeKind,
             @Min(1) @Max(60) Integer installments) {

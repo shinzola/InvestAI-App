@@ -23,7 +23,7 @@ public class TransactionsDataContributor implements UserDataContributor {
 
     @Override
     public List<Map<String, Object>> collect(UUID userId) {
-        return transactions.findAllByUserIdOrderByDateDesc(userId, org.springframework.data.domain.PageRequest.of(0, 5000))
+        return transactions.findAllByUserIdOrderByDateDesc(userId, org.springframework.data.domain.Pageable.unpaged())
                 .getContent().stream()
                 .map(t -> Map.<String, Object>of(
                         "data", t.getDate().toString(),

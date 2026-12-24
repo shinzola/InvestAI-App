@@ -184,6 +184,8 @@ export function LandingPage() {
             <a href="#precos" className="hover:text-white">Preços</a>
             <a href="#duvidas" className="hover:text-white">Dúvidas</a>
             <Link to="/login" className="hover:text-white">Entrar</Link>
+            <Link to="/privacidade" className="hover:text-white">Privacidade</Link>
+            <Link to="/termos" className="hover:text-white">Termos</Link>
             <span className="sm:ml-auto">© {new Date().getFullYear()} InvestIA, feito no Brasil</span>
           </div>
         </footer>

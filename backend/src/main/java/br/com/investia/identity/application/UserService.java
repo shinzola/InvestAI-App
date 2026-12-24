@@ -6,6 +6,7 @@ import br.com.investia.identity.api.dto.AuthDtos.UpdateProfileRequest;
 import br.com.investia.identity.domain.InvestorProfile;
 import br.com.investia.identity.domain.User;
 import br.com.investia.identity.domain.UserProfile;
+import br.com.investia.identity.infrastructure.jpa.RefreshTokenJpaRepository;
 import br.com.investia.identity.infrastructure.jpa.UserJpaRepository;
 import br.com.investia.identity.infrastructure.jpa.UserProfileJpaRepository;
 import br.com.investia.shared.audit.AuditService;
@@ -18,6 +19,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -31,6 +35,7 @@ public class UserService {
     private final UserProfileJpaRepository profiles;
     private final PasswordEncoder passwordEncoder;
     private final AuditService audit;
+    private final RefreshTokenJpaRepository refreshTokens;
 
     @Transactional(readOnly = true)
     public ProfileResponse getProfile(UUID userId) {
@@ -58,7 +63,7 @@ public class UserService {
                     .from(req.experienceLevel()));
         }
         if (req.timezone() != null && !req.timezone().isBlank()) {
-            profile.setTimezone(req.timezone());
+            profile.setTimezone(validTimezone(req.timezone()));
         }
         if (req.desiredMonthlyIncome() != null) {
             profile.setDesiredMonthlyIncome(Money.of(req.desiredMonthlyIncome()));
@@ -75,6 +80,8 @@ public class UserService {
         }
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         users.save(user);
+        // Quem tinha a senha antiga perde o acesso em todos os aparelhos.
+        refreshTokens.revokeAllByUserId(userId, Instant.now());
         audit.record(userId, "PASSWORD_CHANGED", "users", userId, ip, null);
     }
 
@@ -84,9 +91,18 @@ public class UserService {
         User user = user(userId);
         UserProfile profile = profile(userId);
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("usuario", Map.of(
-                "id", user.getId(), "email", user.getEmail(), "nome", user.getFullName(),
-                "criadoEm", user.getCreatedAt()));
+        Map<String, Object> identity = new LinkedHashMap<>();
+        identity.put("id", user.getId());
+        identity.put("email", user.getEmail());
+        identity.put("nome", user.getFullName());
+        identity.put("telefone", user.getPhone());
+        identity.put("nascimento", user.getBirthDate());
+        identity.put("pais", user.getCountry());
+        identity.put("recebeNovidades", user.isMarketingOptIn());
+        identity.put("termosAceitosEm", user.getAcceptedTermsAt());
+        identity.put("versaoDosTermos", user.getTermsVersion());
+        identity.put("criadoEm", user.getCreatedAt());
+        data.put("usuario", identity);
         data.put("perfil", Map.of(
                 "perfilInvestidor", profile.getInvestorProfile(),
                 "modoDeUso", profile.getExperienceLevel(),
@@ -101,11 +117,24 @@ public class UserService {
 
     /** Exclusão da conta e anonimização (LGPD art. 16/18). */
     @Transactional
-    public void deleteAccount(UUID userId, String ip) {
+    public void deleteAccount(UUID userId, String password) {
         User user = user(userId);
-        audit.record(userId, "ACCOUNT_DELETED", "users", userId, ip,
-                Map.of("email", user.getEmail()));
+        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Senha incorreta");
+        }
+        // Fica só o registro de que houve uma exclusão, sem e-mail, IP ou conteúdo.
+        audit.anonymize(userId);
+        audit.record(userId, "ACCOUNT_DELETED", "users", null, null, null);
         users.delete(user); // ON DELETE CASCADE propaga para os dados do titular
+    }
+
+    private static String validTimezone(String raw) {
+        try {
+            return ZoneId.of(raw.trim()).getId();
+        } catch (DateTimeException e) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Fuso horário inválido. Use um nome como America/Sao_Paulo");
+        }
     }
 
     private User user(UUID userId) {

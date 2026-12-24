@@ -6,6 +6,8 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { LandingPage } from './pages/LandingPage';
 
+const PrivacyPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.TermsPage })));
 // Páginas carregadas sob demanda: reduz o bundle inicial
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage').then((m) => ({ default: m.TransactionsPage })));
@@ -38,6 +40,8 @@ export default function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
       <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
+      <Route path="/privacidade" element={<Suspense fallback={<PageFallback />}><PrivacyPage /></Suspense>} />
+      <Route path="/termos" element={<Suspense fallback={<PageFallback />}><TermsPage /></Suspense>} />
       <Route path="/app" element={<Protected><AppShell /></Protected>}>
         <Route index element={<Suspense fallback={<PageFallback />}><DashboardPage /></Suspense>} />
         <Route path="chat" element={<Suspense fallback={<PageFallback />}><ChatPage /></Suspense>} />

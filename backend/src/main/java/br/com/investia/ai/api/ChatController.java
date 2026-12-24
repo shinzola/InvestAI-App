@@ -6,7 +6,9 @@ import br.com.investia.identity.infrastructure.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -29,12 +31,12 @@ public class ChatController {
     private final InvoiceImportService invoices;
     private final br.com.investia.billing.application.PlanService plans;
 
-    public record SendRequest(@NotBlank String message) {
+    public record SendRequest(@NotBlank @Size(max = 2000) String message) {
     }
 
     @Operation(summary = "Envia uma mensagem e executa a ação pedida")
     @PostMapping
-    public ChatService.ChatReply send(@RequestBody SendRequest req) {
+    public ChatService.ChatReply send(@Valid @RequestBody SendRequest req) {
         return chat.send(SecurityUtils.currentUserId(), req.message());
     }
 

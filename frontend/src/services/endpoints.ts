@@ -18,7 +18,7 @@ export const usersApi = {
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
     api.post('/users/me/password', body),
   exportData: () => api.get('/users/me/export'),
-  deleteAccount: () => api.delete('/users/me'),
+  deleteAccount: (password: string) => api.delete('/users/me', { data: { password } }),
 };
 
 export const planApi = {
@@ -69,6 +69,11 @@ export const portfolioApi = {
       '/portfolio/assets/search', { params: { query, type } },
     ),
   positions: () => api.get<Position[]>('/portfolio/positions'),
+  dividendHistory: (ticker: string, type: 'ACAO' | 'FII') =>
+    api.get<{
+      ticker: string; type: 'ACAO' | 'FII'; lastPaymentDate: string; lastPaymentPerUnit: number;
+      payments: { paymentDate: string; perUnit: number }[]; last12mPerUnit: number; price: number | null;
+    }>('/portfolio/dividend-history', { params: { ticker, type } }),
   dividendEstimate: () => api.get<{
     estimatedMonthlyTotal: number;
     basis: string;

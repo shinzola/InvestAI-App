@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import br.com.investia.shared.web.ClientIp;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,10 +46,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        String bucket = request.getRequestURI().startsWith("/api/v1/auth/") ? AUTH : GENERAL;
+        String bucket = isSensitive(request) ? AUTH : GENERAL;
         int limit = AUTH.equals(bucket) ? authLimit : defaultLimit;
         String window = String.valueOf(Instant.now().getEpochSecond() / 60);
-        String key = "ratelimit:%s:%s:%s".formatted(bucket, clientIp(request), window);
+        String key = "ratelimit:%s:%s:%s".formatted(bucket, ClientIp.of(request), window);
 
         Long count = redis.opsForValue().increment(key);
         if (count != null && count == 1L) {
@@ -67,8 +68,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    private String clientIp(HttpServletRequest request) {
-        String fwd = request.getHeader("X-Forwarded-For");
-        return fwd != null ? fwd.split(",")[0].trim() : request.getRemoteAddr();
+    /** Rotas que conferem senha: são o alvo de quem tenta adivinhar. */
+    private static boolean isSensitive(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return uri.startsWith("/api/v1/auth/")
+                || uri.startsWith("/api/v1/users/me/password")
+                || "DELETE".equals(request.getMethod()) && uri.startsWith("/api/v1/users/me");
     }
 }

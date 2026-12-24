@@ -40,8 +40,10 @@ server:
 
 springdoc:
   api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /v3/api-docs
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /swagger-ui.html
 
 management:
@@ -55,10 +57,13 @@ management:
 
 app:
   jwt:
-    # Segredo HMAC >= 32 bytes — fornecido via env em producao
-    secret: ${JWT_SECRET:troque-este-segredo-por-uma-string-aleatoria-de-pelo-menos-32-bytes}
+    # Segredo HMAC >= 32 bytes. Vazio: o backend sorteia um a cada início
+    secret: ${JWT_SECRET:}
     access-ttl-minutes: ${JWT_ACCESS_TTL_MINUTES:15}
     refresh-ttl-days: ${JWT_REFRESH_TTL_DAYS:30}
+  auth:
+    # Só para desenvolvimento: mostra no log o token de redefinição de senha
+    log-reset-token: ${LOG_RESET_TOKEN:false}
   cors:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:4173,http://localhost:3000}
   ratelimit:

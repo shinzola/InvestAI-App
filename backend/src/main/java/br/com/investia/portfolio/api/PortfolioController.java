@@ -2,6 +2,7 @@ package br.com.investia.portfolio.api;
 
 import br.com.investia.identity.infrastructure.security.SecurityUtils;
 import br.com.investia.portfolio.api.dto.PortfolioDtos.*;
+import br.com.investia.portfolio.application.DividendHistoryService;
 import br.com.investia.portfolio.application.PortfolioService;
 import br.com.investia.portfolio.application.PortfolioDividendEstimateService;
 import br.com.investia.portfolio.infrastructure.brapi.BrapiQuoteClient;
@@ -37,6 +38,7 @@ public class PortfolioController {
     private final PortfolioService service;
     private final BrapiQuoteClient quoteClient;
     private final PortfolioDividendEstimateService dividendEstimates;
+    private final DividendHistoryService dividendHistory;
     private final PortfolioReportService portfolioReports;
     private final PlanService plans;
 
@@ -89,6 +91,12 @@ public class PortfolioController {
     @GetMapping("/dividend-estimate")
     public PortfolioDividendEstimateService.Estimate dividendEstimate() {
         return dividendEstimates.estimate(SecurityUtils.currentUserId());
+    }
+
+    @Operation(summary = "Proventos pagos por cota nos últimos 12 meses, para simular recebimentos")
+    @GetMapping("/dividend-history")
+    public DividendHistoryService.History dividendHistory(@RequestParam String ticker, @RequestParam String type) {
+        return dividendHistory.history(ticker, type);
     }
 
     @Operation(summary = "Exporta posicoes adquiridas de acoes, fundos/Fiagros ou ambos em PDF")

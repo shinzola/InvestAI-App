@@ -1,11 +1,13 @@
 package br.com.investia.identity.api;
 
+import br.com.investia.identity.api.dto.AuthDtos.DeleteAccountRequest;
 import br.com.investia.identity.api.dto.AuthDtos.ChangePasswordRequest;
 import br.com.investia.identity.api.dto.AuthDtos.ProfileResponse;
 import br.com.investia.identity.api.dto.AuthDtos.UpdateProfileRequest;
 import br.com.investia.identity.application.UserDataContributor;
 import br.com.investia.identity.application.UserService;
 import br.com.investia.identity.infrastructure.security.SecurityUtils;
+import br.com.investia.shared.web.ClientIp;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -44,7 +46,7 @@ public class UserController {
     @PostMapping("/me/password")
     public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest req,
                                                HttpServletRequest http) {
-        userService.changePassword(SecurityUtils.currentUserId(), req, http.getRemoteAddr());
+        userService.changePassword(SecurityUtils.currentUserId(), req, ClientIp.of(http));
         return ResponseEntity.noContent().build();
     }
 
@@ -61,8 +63,8 @@ public class UserController {
 
     @Operation(summary = "Exclusão da conta e dos dados pessoais (LGPD)")
     @DeleteMapping("/me")
-    public ResponseEntity<Void> delete(HttpServletRequest http) {
-        userService.deleteAccount(SecurityUtils.currentUserId(), http.getRemoteAddr());
+    public ResponseEntity<Void> delete(@Valid @RequestBody DeleteAccountRequest req) {
+        userService.deleteAccount(SecurityUtils.currentUserId(), req.password());
         return ResponseEntity.noContent().build();
     }
 }

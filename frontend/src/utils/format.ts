@@ -21,3 +21,8 @@ export function todayInput(): string {
   const day = String(now.getDate()).padStart(2, '0');
   return `${now.getFullYear()}-${month}-${day}`;
 }
+
+/** Valor por cota: proventos têm frações de centavo que o formato comum arredondaria. */
+export function perUnit(value: number): string {
+  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 8 });
+}

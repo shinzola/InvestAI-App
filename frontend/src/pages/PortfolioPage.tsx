@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Download, Lock, Plus, Reload } from 'pixelarticons/react';
 import { clsx } from 'clsx';
 import { analyticsApi, portfolioApi } from '../services/endpoints';
 import { Card, EmptyState, ErrorState, Figures, PageHeader, Skeleton, SkeletonRows } from '../components/ui/Card';
 import { brl, Field, Input, Modal, Money, Segments, Select } from '../components/ui/Form';
+import { AssetSearch, type AssetClass, type FoundAsset } from '../components/portfolio/AssetSearch';
+import { DividendSimulator } from '../components/portfolio/DividendSimulator';
 import { EarningsTab } from '../components/portfolio/EarningsTab';
 import { useToast } from '../components/ui/Toast';
 import { problemDetailMessage } from '../services/api';
@@ -15,7 +17,7 @@ import { usePlan } from '../hooks/usePlan';
 import { useUrlFlag, useUrlValue } from '../hooks/useUrlFlag';
 import type { Position } from '../types';
 
-const TABS = ['posicoes', 'alocacao', 'proventos'] as const;
+const TABS = ['posicoes', 'alocacao', 'proventos', 'simular'] as const;
 
 export function PortfolioPage() {
   const [open, setOpen] = useUrlFlag('novo');
@@ -50,7 +52,7 @@ export function PortfolioPage() {
         label="Seção da carteira"
         value={tab}
         onChange={setTab}
-        options={[{ value: 'posicoes', label: 'Posições' }, { value: 'alocacao', label: 'Alocação' }, { value: 'proventos', label: 'Proventos' }]}
+        options={[{ value: 'posicoes', label: 'Posições' }, { value: 'alocacao', label: 'Alocação' }, { value: 'proventos', label: 'Proventos' }, { value: 'simular', label: 'Simular' }]}
       />
 
       {tab === 'posicoes' && (
@@ -70,6 +72,7 @@ export function PortfolioPage() {
       )}
       {tab === 'alocacao' && <AllocationTab />}
       {tab === 'proventos' && <EarningsTab />}
+      {tab === 'simular' && <DividendSimulator />}
 
       <Modal open={open} title="Nova operação" onClose={() => setOpen(false)}>
         <OperationForm onDone={() => setOpen(false)} />
@@ -300,22 +303,8 @@ function OperationForm({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient();
   const { notify } = useToast();
   const assets = useQuery({ queryKey: ['assets'], queryFn: () => portfolioApi.assets().then((r) => r.data) });
-  const [form, setForm] = useState({ ticker: '', assetClass: 'ACAO' as 'ACAO' | 'FII', type: 'BUY' as 'BUY' | 'SELL', quantity: '', date: todayInput() });
-  const [searchText, setSearchText] = useState('');
-  const [term, setTerm] = useState('');
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setTerm(searchText.trim()), 300);
-    return () => window.clearTimeout(timer);
-  }, [searchText]);
-
-  const search = useQuery({
-    queryKey: ['market-asset-search', form.assetClass, term],
-    queryFn: () => portfolioApi.searchAssets(term, form.assetClass).then((r) => r.data),
-    enabled: term.length >= 2,
-    staleTime: 60_000,
-  });
-  const asset = search.data?.find((a) => a.ticker === form.ticker);
+  const [form, setForm] = useState({ assetClass: 'ACAO' as AssetClass, type: 'BUY' as 'BUY' | 'SELL', quantity: '', date: todayInput() });
+  const [asset, setAsset] = useState<FoundAsset | null>(null);
 
   const create = useMutation({
     mutationFn: async () => {
@@ -329,8 +318,6 @@ function OperationForm({ onDone }: { onDone: () => void }) {
     onError: (e) => notify('error', problemDetailMessage(e)),
   });
 
-  const searching = searchText.trim().length >= 2 && (search.isFetching || term !== searchText.trim());
-
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
       <div className="flex flex-wrap gap-2">
@@ -338,19 +325,10 @@ function OperationForm({ onDone }: { onDone: () => void }) {
         <Segments
           label="Tipo de ativo"
           value={form.assetClass}
-          onChange={(assetClass) => { setForm({ ...form, assetClass, ticker: '' }); setSearchText(''); }}
+          onChange={(assetClass) => { setForm({ ...form, assetClass }); setAsset(null); }}
           options={[{ value: 'ACAO', label: 'Ação' }, { value: 'FII', label: 'FII ou Fiagro' }]}
         />
       </div>
-
-      <Field label={form.assetClass === 'FII' ? 'Buscar fundo' : 'Buscar ação'}>
-        <Input
-          autoComplete="off"
-          value={searchText}
-          placeholder={form.assetClass === 'FII' ? 'Ticker ou nome, como HGLG11' : 'Ticker ou nome, como PETR4'}
-          onChange={(e) => { setSearchText(e.target.value); setForm((f) => ({ ...f, ticker: '' })); }}
-        />
-      </Field>
 
       {asset ? (
         <div className="panel flex items-center gap-3">
@@ -359,27 +337,9 @@ function OperationForm({ onDone }: { onDone: () => void }) {
             <p className="text-sm text-muted truncate">{asset.name}</p>
           </div>
           {asset.price == null ? <span className="tag-danger">Sem cotação</span> : <Money value={asset.price} className="font-semibold" />}
-          <button type="button" className="link text-sm" onClick={() => setForm({ ...form, ticker: '' })}>Trocar</button>
+          <button type="button" className="link text-sm" onClick={() => setAsset(null)}>Trocar</button>
         </div>
-      ) : searchText.trim().length >= 2 && (
-        searching ? <SkeletonRows rows={2} /> : search.isError ? (
-          <p className="text-danger">Não consegui consultar o provedor de cotações. Tente de novo em instantes.</p>
-        ) : !search.data?.length ? (
-          <p className="text-muted">Nenhum ativo encontrado para “{searchText.trim()}”.</p>
-        ) : (
-          <ul className="frame bg-card max-h-56 overflow-y-auto divide-y divide-line">
-            {search.data.map((a) => (
-              <li key={a.ticker}>
-                <button type="button" className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-card-2" onClick={() => setForm({ ...form, ticker: a.ticker })}>
-                  <span className="font-semibold w-20 shrink-0">{a.ticker}</span>
-                  <span className="flex-1 truncate text-sm text-muted">{a.name}{a.subType === 'fi-agro' ? ' (Fiagro)' : ''}</span>
-                  <span className="num text-sm">{a.price == null ? 'Sem cotação' : brl(a.price)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )
-      )}
+      ) : <AssetSearch key={form.assetClass} assetClass={form.assetClass} onPick={setAsset} />}
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Quantidade">

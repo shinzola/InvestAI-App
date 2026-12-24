@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +45,11 @@ public class AuthService {
     private final ApplicationEventPublisher events;
     private final AuditService audit;
 
+    @Value("${app.auth.log-reset-token:false}")
+    private boolean logResetToken;
+
+    private volatile String unknownUserHash;
+
     @Transactional
     public User register(RegisterRequest req, String ip) {
         if (users.existsByEmailIgnoreCase(req.email())) {
@@ -55,6 +61,7 @@ public class AuthService {
                 .fullName(req.fullName().trim())
                 .status(br.com.investia.identity.domain.UserStatus.ACTIVE)
                 .acceptedTermsAt(Boolean.TRUE.equals(req.acceptTerms()) ? Instant.now() : null)
+                .termsVersion(User.CURRENT_TERMS)
                 .phone(blankToNull(req.phone()))
                 .birthDate(req.birthDate())
                 .country(req.country() == null ? null : req.country().trim().toUpperCase())
@@ -78,10 +85,15 @@ public class AuthService {
         return user;
     }
 
-    @Transactional
+    /** O erro não desfaz a transação: é ela que conta a tentativa e bloqueia a conta. */
+    @Transactional(noRollbackFor = ApiException.class)
     public TokenResponse login(LoginRequest req, String ip) {
-        User user = users.findByEmailIgnoreCase(req.email().trim())
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Credenciais inválidas"));
+        User user = users.findByEmailIgnoreCase(req.email().trim()).orElse(null);
+        if (user == null) {
+            // Mesmo custo de uma senha errada: o tempo de resposta não revela se o e-mail existe.
+            passwordEncoder.matches(req.password(), unknownUserHash());
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Credenciais inválidas");
+        }
 
         Instant now = Instant.now();
         if (user.isLocked(now)) {
@@ -99,7 +111,8 @@ public class AuthService {
         return issueTokens(user, ip);
     }
 
-    @Transactional
+    /** O erro não desfaz a transação: o reuso de um token precisa derrubar todas as sessões. */
+    @Transactional(noRollbackFor = ApiException.class)
     public TokenResponse refresh(RefreshRequest req, String ip) {
         String hash = tokens.sha256(req.refreshToken());
         var stored = refreshTokens.findByTokenHash(hash)
@@ -142,8 +155,10 @@ public class AuthService {
                     .tokenHash(tokens.sha256(token))
                     .expiresAt(Instant.now().plus(RESET_TTL))
                     .build());
-            // Em produção, envio por e-mail via SMTP; no MVP registramos o link no log.
-            log.info("Token de redefinição gerado para usuário {}: /reset-password?token={}", user.getId(), token);
+            // Quem lê o log não pode assumir a conta: o token só aparece em desenvolvimento.
+            if (logResetToken) {
+                log.info("Token de redefinição gerado para usuário {}: /reset-password?token={}", user.getId(), token);
+            }
         });
     }
 
@@ -162,6 +177,13 @@ public class AuthService {
         passwordResets.save(record);
         refreshTokens.revokeAllByUserId(user.getId(), Instant.now());
         audit.record(user.getId(), "PASSWORD_RESET", "users", user.getId(), null, null);
+    }
+
+    private String unknownUserHash() {
+        if (unknownUserHash == null) {
+            unknownUserHash = passwordEncoder.encode(tokens.newOpaqueToken());
+        }
+        return unknownUserHash;
     }
 
     private TokenResponse issueTokens(User user, String ip) {

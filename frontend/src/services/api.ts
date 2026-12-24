@@ -50,11 +50,15 @@ interface ProblemDetail {
   title?: string;
   detail?: string;
   status?: number;
+  /** Mensagem por campo, quando a validação do servidor recusa o formulário. */
+  errors?: Record<string, string>;
 }
 
 export function problemDetailMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const problem = error.response?.data as ProblemDetail | undefined;
+    const fields = Object.values(problem?.errors ?? {});
+    if (fields.length) return [...new Set(fields)].slice(0, 3).join('. ');
     return problem?.detail ?? problem?.title ?? error.message;
   }
   return error instanceof Error ? error.message : 'Erro inesperado';

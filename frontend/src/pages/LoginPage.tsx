@@ -6,10 +6,11 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Field, Input } from '../components/ui/Form';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { problemDetailMessage } from '../services/api';
 
 const schema = z.object({
-  email: z.string().email('E-mail inválido'),
+  email: z.string().trim().email('E-mail inválido').max(255),
   password: z.string().min(1, 'Informe a senha'),
 });
 
@@ -36,7 +37,7 @@ export function LoginPage() {
           <Input type="email" autoComplete="email" placeholder="voce@email.com" {...register('email')} />
         </Field>
         <Field label="Senha" error={errors.password?.message}>
-          <Input type="password" autoComplete="current-password" {...register('password')} />
+          <PasswordInput autoComplete="current-password" {...register('password')} />
         </Field>
         {failure && <p role="alert" className="bg-danger-soft text-danger font-semibold px-3 py-2">{failure}</p>}
         <button className="btn-primary w-[calc(100%-4px)] !min-h-12" disabled={isSubmitting}>{isSubmitting ? 'Entrando…' : 'Entrar'}</button>

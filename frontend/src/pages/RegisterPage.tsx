@@ -7,28 +7,38 @@ import { ArrowLeft, ArrowRight } from 'pixelarticons/react';
 import { useAuth } from '../contexts/AuthContext';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Field, Input, Select, Switch } from '../components/ui/Form';
+import { PasswordInput, PasswordRules } from '../components/ui/PasswordInput';
+import { newPassword } from '../lib/password';
 import { Icon, Sprite } from '../components/pixel/Sprite';
 import { scene } from '../lib/pixel/scene';
 import { problemDetailMessage } from '../services/api';
 
+function isAdult(date: string): boolean {
+  const limit = new Date();
+  limit.setFullYear(limit.getFullYear() - 18);
+  const born = new Date(`${date}T00:00:00`);
+  return born <= limit && born.getFullYear() >= 1900;
+}
+
 const schema = z.object({
-  fullName: z.string().min(3, 'Informe seu nome'),
-  email: z.string().email('E-mail inválido'),
-  password: z.string().min(8, 'Mínimo de 8 caracteres'),
+  fullName: z.string().trim().min(3, 'Informe seu nome').max(160, 'Nome muito longo'),
+  email: z.string().trim().email('E-mail inválido').max(255, 'E-mail muito longo'),
+  password: newPassword,
+  confirmPassword: z.string(),
   experienceLevel: z.enum(['BASIC', 'ADVANCED']),
-  phone: z.string().max(32, 'Telefone muito longo').optional().or(z.literal('')),
-  birthDate: z.string().optional().or(z.literal('')),
+  phone: z.string().regex(/^[0-9+() .-]{0,32}$/, 'Use só números, espaços e + ( ) -').optional().or(z.literal('')),
+  birthDate: z.string().refine((v) => !v || isAdult(v), 'É preciso ter 18 anos ou mais').optional(),
   country: z.string().optional().or(z.literal('')),
   investorProfile: z.enum(['CONSERVADOR', 'MODERADO', 'ARROJADO']).optional(),
-  desiredMonthlyIncome: z.string().optional().or(z.literal('')),
+  desiredMonthlyIncome: z.string().refine((v) => !v || (Number(v) >= 0 && Number(v) <= 1e9), 'Valor fora do limite').optional(),
   marketingOptIn: z.boolean().optional(),
-  acceptTerms: z.literal(true, { message: 'É necessário aceitar os termos' }),
-});
+  acceptTerms: z.boolean().refine((v) => v, 'É necessário aceitar os termos'),
+}).refine((v) => v.password === v.confirmPassword, { path: ['confirmPassword'], message: 'As senhas não são iguais' });
 
 type FormValues = z.infer<typeof schema>;
 
 const STEPS: { title: string; message: string; fields: (keyof FormValues)[] }[] = [
-  { title: 'Crie sua conta', message: 'Leva menos de um minuto. Eu cuido do terreno.', fields: ['fullName', 'email', 'password'] },
+  { title: 'Crie sua conta', message: 'Leva menos de um minuto. Eu cuido do terreno.', fields: ['fullName', 'email', 'password', 'confirmPassword'] },
   { title: 'Como você quer usar?', message: 'Pode trocar depois em Ajustes, sem perder nada.', fields: ['experienceLevel'] },
   { title: 'Para terminar', message: 'Tudo aqui é opcional, menos aceitar os termos.', fields: ['phone', 'birthDate', 'country', 'investorProfile', 'desiredMonthlyIncome', 'acceptTerms'] },
 ];
@@ -40,7 +50,7 @@ export function RegisterPage() {
   const { register, handleSubmit, setValue, trigger, watch, formState: { errors, isSubmitting } } =
     useForm<FormValues>({
       resolver: zodResolver(schema),
-      defaultValues: { country: 'BR', investorProfile: 'MODERADO', experienceLevel: 'BASIC', marketingOptIn: false },
+      defaultValues: { country: 'BR', investorProfile: 'MODERADO', experienceLevel: 'BASIC', marketingOptIn: false, acceptTerms: false },
     });
 
   const mode = watch('experienceLevel');
@@ -92,8 +102,12 @@ export function RegisterPage() {
             <Field label="E-mail" error={errors.email?.message}>
               <Input type="email" autoComplete="email" placeholder="voce@email.com" {...register('email')} />
             </Field>
-            <Field label="Senha" error={errors.password?.message} hint="Pelo menos 8 caracteres">
-              <Input type="password" autoComplete="new-password" {...register('password')} />
+            <Field label="Senha" error={errors.password?.message}>
+              <PasswordInput autoComplete="new-password" {...register('password')} />
+            </Field>
+            <PasswordRules value={watch('password') ?? ''} />
+            <Field label="Repita a senha" error={errors.confirmPassword?.message}>
+              <PasswordInput autoComplete="new-password" {...register('confirmPassword')} />
             </Field>
           </>
         )}
@@ -122,7 +136,7 @@ export function RegisterPage() {
                   <option value="BR">Brasil</option>
                   <option value="PT">Portugal</option>
                   <option value="US">Estados Unidos</option>
-                  <option value="OTHER">Outro</option>
+                  <option value="">Outro</option>
                 </Select>
               </Field>
               <Field label="Perfil de investidor">
@@ -133,11 +147,15 @@ export function RegisterPage() {
                 </Select>
               </Field>
             </div>
-            <Field label="Renda mensal desejada (R$)" hint="Quanto você gostaria de receber por mês vivendo de renda">
+            <Field label="Renda mensal desejada (R$)" error={errors.desiredMonthlyIncome?.message} hint="Quanto você gostaria de receber por mês vivendo de renda">
               <Input type="number" min={0} step="0.01" placeholder="0,00" {...register('desiredMonthlyIncome')} />
             </Field>
             <div className="space-y-3 pt-1">
-              <Switch label="Aceito os termos de uso e a política de privacidade (LGPD)" {...register('acceptTerms')} />
+              <Switch label="Li e aceito os termos de uso e a política de privacidade" {...register('acceptTerms')} />
+              <p className="text-sm">
+                Leia antes: <Link to="/termos" target="_blank" rel="noopener" className="link">termos de uso</Link> e{' '}
+                <Link to="/privacidade" target="_blank" rel="noopener" className="link">política de privacidade</Link>.
+              </p>
               {errors.acceptTerms && <p role="alert" className="text-sm font-semibold text-danger">{errors.acceptTerms.message}</p>}
               <Switch label="Quero receber novidades e dicas por e-mail" {...register('marketingOptIn')} />
             </div>

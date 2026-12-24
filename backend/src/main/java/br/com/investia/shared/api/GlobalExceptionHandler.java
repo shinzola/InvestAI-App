@@ -3,6 +3,7 @@ package br.com.investia.shared.api;
 import br.com.investia.shared.domain.ApiException;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -16,7 +17,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+
 import java.net.URI;
+import java.time.DateTimeException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -76,8 +81,34 @@ public class GlobalExceptionHandler {
                 .body(problem(HttpStatus.NOT_FOUND, "Recurso não encontrado", null));
     }
 
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ProblemDetail> handleTooLarge(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(problem(HttpStatus.PAYLOAD_TOO_LARGE, "Arquivo grande demais. O limite é 10 MB", null));
+    }
+
+    /** Valor que passa na validação do campo, mas não cabe ou se repete no banco. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ProblemDetail> handleIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Gravação recusada pelo banco: {}", ex.getMostSpecificCause().getMessage());
+        return ResponseEntity.unprocessableEntity().body(problem(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Não foi possível salvar: valor fora do limite ou registro repetido", null));
+    }
+
+    @ExceptionHandler({IllegalArgumentException.class, DateTimeException.class})
+    public ResponseEntity<ProblemDetail> handleBadValue(RuntimeException ex) {
+        log.warn("Valor recusado: {}", ex.getMessage());
+        return ResponseEntity.badRequest()
+                .body(problem(HttpStatus.BAD_REQUEST, "Dados de entrada inválidos", null));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleGeneric(Exception ex) {
+        if (ex instanceof ErrorResponse known && known.getStatusCode().is4xxClientError()) {
+            // parâmetro ausente, método ou formato não aceito: erro de quem chamou
+            HttpStatus status = HttpStatus.valueOf(known.getStatusCode().value());
+            return ResponseEntity.status(status).body(problem(status, "Requisição inválida", null));
+        }
         String correlationId = MDC.get("correlationId");
         log.error("Erro inesperado corr={}", correlationId, ex);
         ProblemDetail pd = problem(HttpStatus.INTERNAL_SERVER_ERROR,

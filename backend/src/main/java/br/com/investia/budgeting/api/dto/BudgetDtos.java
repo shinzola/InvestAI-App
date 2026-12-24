@@ -16,7 +16,7 @@ public final class BudgetDtos {
             @Min(1) @Max(100) Integer alertThresholdPct) {
     }
 
-    public record BudgetUpsertRequest(@NotNull @Size(min = 1) List<BudgetItemRequest> items) {
+    public record BudgetUpsertRequest(@NotNull @Size(min = 1, max = 200) List<@jakarta.validation.Valid BudgetItemRequest> items) {
     }
 
     public record BudgetItemResponse(

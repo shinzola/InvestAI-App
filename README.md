@@ -21,20 +21,24 @@ docker compose up --build
 |---|---|
 | Frontend | http://localhost:5173 |
 | API | http://localhost:8080/api/v1 |
-| Swagger UI | http://localhost:8080/swagger-ui.html |
+| Swagger UI (com `SWAGGER_ENABLED=true` no `.env`) | http://localhost:8080/swagger-ui.html |
 | Health | http://localhost:8080/actuator/health |
 
 ### Em um servidor (VPS)
 
-Crie um `.env` na raiz antes de subir. Sem ele, o backend usa o `JWT_SECRET` de exemplo, que é público:
-qualquer pessoa conseguiria forjar um login.
+Crie um `.env` na raiz antes de subir. Sem `JWT_SECRET`, o backend sorteia uma chave a cada reinício
+(o segredo de exemplo antigo, que é público, é recusado).
 
 ```bash
 echo "JWT_SECRET=$(openssl rand -hex 32)" >> .env
 docker compose up -d --build
 ```
 
-- No firewall, abra só a porta do site (5173). Postgres, Redis e a API (8080) não precisam ficar públicos.
+- No firewall, abra só a porta do site (5173). O compose já deixa Postgres, Redis e a API (8080) acessíveis
+  apenas pela própria máquina.
+- Use HTTPS assim que tiver um domínio. Em `http://`, a senha viaja sem criptografia.
+- `OPERATOR_NAME` e `PRIVACY_CONTACT` no `.env` aparecem na política de privacidade (`/privacidade`) e nos
+  termos (`/termos`). Preencha, refaça o build e peça uma revisão jurídica dos textos.
 - Site e API saem do mesmo endereço, então não é preciso configurar CORS. `ALLOWED_ORIGINS` só é
   necessário quando o navegador acessa a API por outro endereço ou quando há HTTPS na frente do nginx.
 
@@ -58,7 +62,10 @@ Variáveis de ambiente principais (backend):
 | `DB_URL` | `jdbc:postgresql://localhost:5432/investia` | JDBC do PostgreSQL |
 | `DB_USER` / `DB_PASSWORD` | `investia` / `investia` | Credenciais |
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | Cache e rate limiting |
-| `JWT_SECRET` | (dev) | **Obrigatório em produção**, mínimo 32 bytes |
+| `JWT_SECRET` | sorteado a cada início | **Defina em produção**, mínimo 32 bytes |
+| `SWAGGER_ENABLED` | `false` no compose | Documentação da API |
+| `LOG_RESET_TOKEN` | `false` | Mostra no log o token de redefinição de senha (só em desenvolvimento) |
+| `BRAPI_TOKEN` | vazio | Libera cotações e proventos de todos os ativos (sem ela, só alguns) |
 | `JWT_ACCESS_TTL_MINUTES` | `15` | Validade do access token |
 | `JWT_REFRESH_TTL_DAYS` | `30` | Validade do refresh token |
 | `AI_PROVIDER_URL` / `AI_PROVIDER_KEY` | vazio | LLM opcional (só redige texto) |

@@ -8,7 +8,9 @@ import br.com.investia.transactions.application.CategoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,21 +30,21 @@ public class AiController {
     private final CategorizationRules rules;
     private final CategoryService categories;
 
-    public record AskRequest(@NotBlank String question) {
+    public record AskRequest(@NotBlank @Size(max = 2000) String question) {
     }
 
-    public record CategorizeRequest(@NotBlank String description, boolean income) {
+    public record CategorizeRequest(@NotBlank @Size(max = 255) String description, boolean income) {
     }
 
     @Operation(summary = "Pergunta ao assistente (resposta derivada de dados reais)")
     @PostMapping("/ask")
-    public CopilotService.CopilotAnswer ask(@RequestBody AskRequest req) {
+    public CopilotService.CopilotAnswer ask(@Valid @RequestBody AskRequest req) {
         return copilot.ask(SecurityUtils.currentUserId(), req.question());
     }
 
     @Operation(summary = "Sugestão de categoria para uma descrição")
     @PostMapping("/categorize")
-    public Map<String, Object> categorize(@RequestBody CategorizeRequest req) {
+    public Map<String, Object> categorize(@Valid @RequestBody CategorizeRequest req) {
         Optional<String> suggestion = rules.suggestCategory(req.description(), req.income());
         return Map.of(
                 "suggestion", suggestion.orElse("Outros"),
