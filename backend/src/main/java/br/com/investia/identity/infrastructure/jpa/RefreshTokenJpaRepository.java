@@ -13,8 +13,14 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshTokenRec
     Optional<RefreshTokenRecord> findByTokenHash(String tokenHash);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE RefreshTokenRecord r SET r.revokedAt = :now WHERE r.userId = :userId AND r.revokedAt IS NULL")
+    @Query("UPDATE RefreshTokenRecord r SET r.revokedAt = :now, r.rotatedAt = NULL "
+            + "WHERE r.userId = :userId AND (r.revokedAt IS NULL OR r.rotatedAt IS NOT NULL)")
     int revokeAllByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE RefreshTokenRecord r SET r.revokedAt = :now, r.rotatedAt = NULL "
+            + "WHERE r.sessionId = :sessionId AND (r.revokedAt IS NULL OR r.rotatedAt IS NOT NULL)")
+    int revokeSession(@Param("sessionId") UUID sessionId, @Param("now") Instant now);
 
     long deleteByExpiresAtBefore(Instant cutoff);
 }

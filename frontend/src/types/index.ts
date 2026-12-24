@@ -5,10 +5,11 @@ export interface TransactionPage {
   totalElements: number;
 }
 
-export interface TokenPair {
+export interface AccessToken {
   accessToken: string;
-  refreshToken: string;
   expiresInMinutes: number;
+  /** Tempo sem uso até a sessão terminar. */
+  idleMinutes: number;
 }
 
 export type InvestorProfile = 'CONSERVADOR' | 'MODERADO' | 'ARROJADO';

@@ -59,8 +59,14 @@ app:
   jwt:
     # Segredo HMAC >= 32 bytes. Vazio: o backend sorteia um a cada início
     secret: ${JWT_SECRET:}
-    access-ttl-minutes: ${JWT_ACCESS_TTL_MINUTES:15}
-    refresh-ttl-days: ${JWT_REFRESH_TTL_DAYS:30}
+    access-ttl-minutes: ${JWT_ACCESS_TTL_MINUTES:5}
+  session:
+    # Encerra depois deste tempo sem uso
+    idle-minutes: ${SESSION_IDLE_MINUTES:15}
+    # Duração máxima, mesmo em uso contínuo
+    max-hours: ${SESSION_MAX_HOURS:12}
+    # Ative quando o site estiver em HTTPS
+    cookie-secure: ${COOKIE_SECURE:false}
   auth:
     # Só para desenvolvimento: mostra no log o token de redefinição de senha
     log-reset-token: ${LOG_RESET_TOKEN:false}
@@ -68,7 +74,9 @@ app:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:4173,http://localhost:3000}
   ratelimit:
     default-per-minute: ${RATE_LIMIT_DEFAULT:120}
-    auth-per-minute: ${RATE_LIMIT_AUTH:10}
+    # Login, cadastro e senha: tentativas por IP em cada janela
+    auth-attempts: ${RATE_LIMIT_AUTH_ATTEMPTS:10}
+    auth-window-minutes: ${RATE_LIMIT_AUTH_WINDOW_MINUTES:10}
   ai:
     api-key: ${AI_API_KEY:}
     base-url: ${AI_BASE_URL:https://api.deepseek.com/v1}

@@ -86,7 +86,7 @@ export function PrivacyPage() {
           </ul>
           <p>No plano Gratuito, o assistente funciona em modo local e a conversa não vai para nenhum provedor de IA.</p>
         </> },
-        { id: 'navegador', title: 'O que fica no seu navegador', body: <p>Não usamos cookies de rastreamento. O navegador guarda a sua sessão, o tema claro ou escuro e as dicas de economia que você marcou. Sair da conta apaga a sessão.</p> },
+        { id: 'navegador', title: 'O que fica no seu navegador', body: <p>Não usamos cookies de rastreamento. Há um único cookie, necessário para manter você conectado: ele some quando o navegador fecha, e a sessão também termina se você ficar um tempo sem usar. O navegador guarda ainda o horário do último uso, o tema claro ou escuro e as dicas de economia que você marcou.</p> },
         { id: 'prazo', title: 'Por quanto tempo guardamos', body: <p>Enquanto sua conta existir. Ao excluir a conta, seus dados são apagados do sistema na hora. Resta apenas um registro de que houve uma exclusão, sem nome, e-mail ou IP. Cópias de segurança, se existirem, são descartadas no ciclo normal de renovação. Sessões e pedidos de senha vencidos são apagados todos os dias.</p> },
         { id: 'direitos', title: 'Seus direitos', body: <>
           <p>Em Ajustes, na aba Privacidade e segurança, você mesmo pode:</p>

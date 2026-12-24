@@ -20,7 +20,7 @@ import java.time.Instant;
 
 /**
  * Casos de uso de autenticação: registro, login com bloqueio progressivo,
- * refresh token rotativo, recuperação de senha.
+ * recuperação de senha. As sessões ficam em SessionService.
  */
 @Slf4j
 @Service
@@ -40,7 +40,7 @@ public class AuthService {
     private final RefreshTokenJpaRepository refreshTokens;
     private final PasswordResetJpaRepository passwordResets;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
+    private final SessionService sessions;
     private final TokenGenerator tokens;
     private final ApplicationEventPublisher events;
     private final AuditService audit;
@@ -87,7 +87,7 @@ public class AuthService {
 
     /** O erro não desfaz a transação: é ela que conta a tentativa e bloqueia a conta. */
     @Transactional(noRollbackFor = ApiException.class)
-    public TokenResponse login(LoginRequest req, String ip) {
+    public SessionService.Session login(LoginRequest req, String ip) {
         User user = users.findByEmailIgnoreCase(req.email().trim()).orElse(null);
         if (user == null) {
             // Mesmo custo de uma senha errada: o tempo de resposta não revela se o e-mail existe.
@@ -97,7 +97,7 @@ public class AuthService {
 
         Instant now = Instant.now();
         if (user.isLocked(now)) {
-            throw new ApiException(HttpStatus.LOCKED, "Conta temporariamente bloqueada. Tente mais tarde.");
+            throw new ApiException(HttpStatus.LOCKED, "Muitas senhas erradas. A conta fica bloqueada por " + LOCK_DURATION.toMinutes() + " minutos");
         }
         if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
             user.registerFailure(MAX_FAILURES, LOCK_DURATION, now);
@@ -108,41 +108,8 @@ public class AuthService {
         user.registerSuccess();
         users.save(user);
 
-        return issueTokens(user, ip);
-    }
-
-    /** O erro não desfaz a transação: o reuso de um token precisa derrubar todas as sessões. */
-    @Transactional(noRollbackFor = ApiException.class)
-    public TokenResponse refresh(RefreshRequest req, String ip) {
-        String hash = tokens.sha256(req.refreshToken());
-        var stored = refreshTokens.findByTokenHash(hash)
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Refresh token inválido"));
-
-        Instant now = Instant.now();
-        if (stored.getRevokedAt() != null) {
-            // Reuso de token rotacionado: revoga toda a família por segurança
-            refreshTokens.revokeAllByUserId(stored.getUserId(), Instant.now());
-            audit.record(stored.getUserId(), "REFRESH_TOKEN_REUSE", "refresh_tokens", stored.getId(), ip, null);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Refresh token revogado");
-        }
-        if (!stored.isValid(now)) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Refresh token expirado");
-        }
-        User user = users.findById(stored.getUserId())
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Usuário inexistente"));
-
-        stored.setRevokedAt(now);
-        refreshTokens.save(stored);
-        return issueTokens(user, ip);
-    }
-
-    @Transactional
-    public void logout(String refreshToken) {
-        refreshTokens.findByTokenHash(tokens.sha256(refreshToken))
-                .ifPresent(t -> {
-                    t.setRevokedAt(Instant.now());
-                    refreshTokens.save(t);
-                });
+        audit.record(user.getId(), "LOGIN_SUCCESS", "users", user.getId(), ip, null);
+        return sessions.open(user);
     }
 
     /** Sempre responde 202 para não revelar existência do e-mail. */
@@ -184,19 +151,5 @@ public class AuthService {
             unknownUserHash = passwordEncoder.encode(tokens.newOpaqueToken());
         }
         return unknownUserHash;
-    }
-
-    private TokenResponse issueTokens(User user, String ip) {
-        String refresh = tokens.newOpaqueToken();
-        var record = refreshTokens.save(br.com.investia.identity.infrastructure.jpa.RefreshTokenRecord.builder()
-                .userId(user.getId())
-                .tokenHash(tokens.sha256(refresh))
-                .expiresAt(Instant.now().plus(Duration.ofDays(30)))
-                .build());
-        audit.record(user.getId(), "LOGIN_SUCCESS", "users", user.getId(), ip, null);
-        return new TokenResponse(
-                jwtService.generateAccessToken(user.getId(), user.getEmail()),
-                refresh,
-                jwtService.accessTtl().toMinutes());
     }
 }

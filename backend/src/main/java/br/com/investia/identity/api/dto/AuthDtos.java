@@ -30,9 +30,6 @@ public final class AuthDtos {
             @NotBlank @Size(max = 200) String password) {
     }
 
-    public record RefreshRequest(@NotBlank @Size(max = 200) String refreshToken) {
-    }
-
     public record ForgotPasswordRequest(@Email @NotBlank @Size(max = 255) String email) {
     }
 
@@ -41,7 +38,8 @@ public final class AuthDtos {
             @NotNull @StrongPassword String newPassword) {
     }
 
-    public record TokenResponse(String accessToken, String refreshToken, long expiresInMinutes) {
+    /** O refresh token não aparece aqui: vai em um cookie que o JavaScript não lê. */
+    public record TokenResponse(String accessToken, long expiresInMinutes, long idleMinutes) {
     }
 
     public record ProfileResponse(

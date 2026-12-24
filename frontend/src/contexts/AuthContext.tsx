@@ -1,6 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Profile } from '../types';
+import { refreshSession } from '../services/api';
 import { authApi, usersApi } from '../services/endpoints';
+import { session } from '../services/session';
 
 export interface SignupInput {
   email: string;
@@ -17,19 +20,25 @@ export interface SignupInput {
 }
 
 interface AuthContextValue {
-  token: string | null;
+  /** 'checking': confirmando com o servidor se a sessão do navegador ainda vale. */
+  status: 'checking' | 'in' | 'out';
+  /** Por que a pessoa voltou para o login, quando não foi ela que saiu. */
+  notice: string | null;
   profile: Profile | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (input: SignupInput) => Promise<void>;
   logout: () => void;
+  expire: () => void;
   refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue>(null!);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('investia:access'));
+  const qc = useQueryClient();
+  const [status, setStatus] = useState<AuthContextValue['status']>(() => (session.exists() ? 'checking' : 'out'));
+  const [notice, setNotice] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -43,16 +52,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (token) void refreshProfile();
-  }, [token, refreshProfile]);
+    if (status === 'in') void refreshProfile();
+  }, [status, refreshProfile]);
 
   const login = useCallback(async (email: string, password: string) => {
     setLoading(true);
     try {
       const { data } = await authApi.login({ email, password });
-      localStorage.setItem('investia:access', data.accessToken);
-      localStorage.setItem('investia:refresh', data.refreshToken);
-      setToken(data.accessToken);
+      session.open(data, true);
+      setNotice(null);
+      setStatus('in');
       await refreshProfile();
     } finally {
       setLoading(false);
@@ -72,24 +81,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [login],
   );
 
-  const logout = useCallback(() => {
-    const refresh = localStorage.getItem('investia:refresh');
-    if (refresh) void authApi.logout(refresh).catch(() => {});
-    localStorage.removeItem('investia:access');
-    localStorage.removeItem('investia:refresh');
-    setToken(null);
+  /** Limpa esta aba. O cache sai junto: a próxima pessoa não pode ver os dados desta. */
+  const leave = useCallback((reason: string | null) => {
+    session.close();
+    qc.clear();
+    setNotice(reason);
+    setStatus('out');
     setProfile(null);
-  }, []);
+  }, [qc]);
 
-  // logout global disparado pelo interceptor de 401
+  const logout = useCallback(() => {
+    void authApi.logout().catch(() => {});
+    leave(null);
+  }, [leave]);
+
+  const expire = useCallback(() => {
+    void authApi.logout().catch(() => {});
+    leave('Sua sessão terminou por falta de uso. Entre de novo.');
+  }, [leave]);
+
+  // Ao abrir a página: o cookie só existe enquanto o navegador não foi fechado.
   useEffect(() => {
-    const handler = () => logout();
+    if (!session.exists() || session.token()) return;
+    if (session.remaining() <= 0) return expire();
+    let active = true;
+    refreshSession()
+      .then((token) => { if (active) { if (token) { session.touch(); setStatus('in'); } else leave('Sua sessão terminou. Entre de novo.'); } })
+      .catch(() => { if (active) { setNotice('Não consegui falar com o servidor. Tente de novo em instantes.'); setStatus('out'); } });
+    return () => { active = false; };
+  }, [expire, leave]);
+
+  // O servidor recusou a sessão durante o uso.
+  useEffect(() => {
+    const handler = () => { if (session.token()) leave('Sua sessão terminou. Entre de novo.'); };
     window.addEventListener('investia:logout', handler);
     return () => window.removeEventListener('investia:logout', handler);
-  }, [logout]);
+  }, [leave]);
+
+  // Sair em uma aba sai em todas; entrar em uma aba entra nas outras.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== session.KEY) return;
+      if (!e.newValue && status === 'in') leave('Sua sessão foi encerrada em outra aba.');
+      if (e.newValue && !e.oldValue && status === 'out') {
+        void refreshSession().then((token) => { if (token) { setNotice(null); setStatus('in'); } }).catch(() => {});
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [status, leave]);
 
   return (
-    <AuthContext.Provider value={{ token, profile, loading, login, register, logout, refreshProfile }}>
+    <AuthContext.Provider value={{ status, notice, profile, loading, login, register, logout, expire, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

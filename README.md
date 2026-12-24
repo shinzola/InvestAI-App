@@ -66,8 +66,11 @@ Variáveis de ambiente principais (backend):
 | `SWAGGER_ENABLED` | `false` no compose | Documentação da API |
 | `LOG_RESET_TOKEN` | `false` | Mostra no log o token de redefinição de senha (só em desenvolvimento) |
 | `BRAPI_TOKEN` | vazio | Libera cotações e proventos de todos os ativos (sem ela, só alguns) |
-| `JWT_ACCESS_TTL_MINUTES` | `15` | Validade do access token |
-| `JWT_REFRESH_TTL_DAYS` | `30` | Validade do refresh token |
+| `JWT_ACCESS_TTL_MINUTES` | `5` | Validade do access token |
+| `SESSION_IDLE_MINUTES` | `15` | Encerra a sessão depois deste tempo sem uso |
+| `SESSION_MAX_HOURS` | `12` | Duração máxima da sessão |
+| `COOKIE_SECURE` | `false` | Mude para `true` quando o site estiver em HTTPS |
+| `RATE_LIMIT_AUTH_ATTEMPTS` / `RATE_LIMIT_AUTH_WINDOW_MINUTES` | `10` / `10` | Tentativas de login, cadastro e senha por IP |
 | `AI_PROVIDER_URL` / `AI_PROVIDER_KEY` | vazio | LLM opcional (só redige texto) |
 
 > O assistente funciona **sem** LLM: as respostas numéricas vêm de consultas ao banco e o LLM,
@@ -115,8 +118,10 @@ Módulos não se importam diretamente: usam **portas** (`TransactionQueryPort`,
 ## 4. Segurança
 
 - Senhas com BCrypt; JWT assinado (HS256) com `jti`; refresh tokens armazenados como hash,
-  com **rotação e detecção de reuso** (reuso revoga a família).
-- Bloqueio progressivo após tentativas falhas + rate limiting no Redis.
+  com **rotação e detecção de reuso** (reuso encerra todas as sessões do usuário).
+- O refresh token fica em cookie de sessão `HttpOnly` e `SameSite=Strict`; o access token, só na memória da página.
+  Fechar o navegador ou ficar parado encerra a sessão.
+- Bloqueio da conta por 15 minutos após 5 senhas erradas + rate limiting no Redis.
 - CORS restrito, headers de segurança, correlation-id por requisição.
 - LGPD: exportação completa dos dados e exclusão de conta.
 

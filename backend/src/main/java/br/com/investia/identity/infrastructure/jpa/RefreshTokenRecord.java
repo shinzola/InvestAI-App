@@ -33,6 +33,16 @@ public class RefreshTokenRecord {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    /** Preenchido só quando o token foi trocado por outro, e não encerrado. */
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
+    @Column(name = "session_id", nullable = false)
+    private UUID sessionId;
+
+    @Column(name = "session_started_at", nullable = false)
+    private Instant sessionStartedAt;
+
     @Column(name = "replaced_by")
     private UUID replacedBy;
 
@@ -42,9 +52,5 @@ public class RefreshTokenRecord {
     @PrePersist
     void onCreate() {
         createdAt = Instant.now();
-    }
-
-    public boolean isValid(Instant now) {
-        return revokedAt == null && expiresAt.isAfter(now);
     }
 }

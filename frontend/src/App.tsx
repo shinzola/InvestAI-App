@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, type Location } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import { AppShell } from './components/layout/AppShell';
 import { LoginPage } from './pages/LoginPage';
@@ -23,14 +23,19 @@ function PageFallback() {
 }
 
 function Protected({ children }: { children: React.ReactNode }) {
-  const { token } = useAuth();
-  if (!token) return <Navigate to="/login" replace />;
+  const { status } = useAuth();
+  const location = useLocation();
+  if (status === 'checking') return <PageFallback />;
+  if (status === 'out') return <Navigate to="/login" replace state={{ from: location }} />;
   return <>{children}</>;
 }
 
 function PublicOnly({ children }: { children: React.ReactNode }) {
-  const { token } = useAuth();
-  if (token) return <Navigate to="/app" replace />;
+  const { status } = useAuth();
+  const from = (useLocation().state as { from?: Location } | null)?.from;
+  if (status === 'checking') return <PageFallback />;
+  // volta para onde a pessoa estava quando a sessão terminou
+  if (status === 'in') return <Navigate to={from ?? '/app'} replace />;
   return <>{children}</>;
 }
 

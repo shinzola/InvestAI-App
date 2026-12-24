@@ -46,7 +46,7 @@ const FAQ = [
   { q: 'Como funciona o pagamento?', a: 'A assinatura é mensal ou anual, cobrada no cartão de crédito. Você pode cancelar a qualquer momento e o acesso continua até o fim do período pago.' },
   { q: 'Qual a diferença entre o modo básico e o avançado?', a: 'O básico é para quem quer só controlar os gastos: entradas, planejamento e relatórios. O avançado acrescenta metas, carteira, proventos e o cálculo de quanto sobra para investir. Você escolhe no cadastro e troca quando quiser em Ajustes.' },
   { q: 'O que são os 300 mil tokens do plano Pro?', a: 'É a cota mensal de conversa com o assistente: dá cerca de 2.400 mensagens por mês. Passando disso, o assistente continua respondendo no modo local, sem cobrança extra.' },
-  { q: 'Meus dados ficam seguros?', a: 'A senha é guardada com hash, o acesso usa token com expiração e você pode exportar ou apagar tudo em Ajustes, conforme a LGPD.' },
+  { q: 'Meus dados ficam seguros?', a: 'A senha é guardada com hash, a sessão termina se você ficar parado ou fechar o navegador e você pode exportar ou apagar tudo em Ajustes, conforme a LGPD.' },
   { q: 'Posso usar no celular?', a: 'Sim. A interface é responsiva e funciona no navegador do celular, sem instalar nada.' },
 ];
 
@@ -64,7 +64,7 @@ const DEMO_GOALS = [
 
 export function LandingPage() {
   const { theme, toggle } = useTheme();
-  const { token } = useAuth();
+  const { status } = useAuth();
 
   return (
     <div className="min-h-screen">
@@ -82,7 +82,7 @@ export function LandingPage() {
           <button type="button" className="btn-quiet !px-2" onClick={toggle} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}>
             {theme === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />}
           </button>
-          {token ? <Link to="/app" className="btn-primary">Abrir minha vila</Link> : (
+          {status === 'in' ? <Link to="/app" className="btn-primary">Abrir minha vila</Link> : (
             <>
               <Link to="/login" className="btn-quiet">Entrar</Link>
               <Link to="/register" className="btn-primary max-sm:!hidden">Criar conta</Link>

@@ -12,6 +12,7 @@ import { AssistantProvider, useAssistant } from '../assistant/AssistantContext';
 import { Icon } from '../pixel/Sprite';
 import { useToast } from '../ui/Toast';
 import { useDialog } from '../ui/Form';
+import { IdleGuard } from './IdleGuard';
 import { NAV, NAV_GROUPS, type NavItem } from './nav';
 import { QuickLauncher } from './QuickLauncher';
 
@@ -20,6 +21,7 @@ const TABS = ['/app', '/app/transactions', '/app/planning'];
 export function AppShell() {
   return (
     <AssistantProvider>
+      <IdleGuard />
       <Shell />
     </AssistantProvider>
   );

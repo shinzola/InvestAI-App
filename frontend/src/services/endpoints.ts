@@ -2,14 +2,13 @@ import { api } from './api';
 import type {
   Account, AllocationReport, Asset, Breakdown, Category, CreditCard, Darf, Dividend, EarningsSummary, Goal,
   HealthScore, Insight, PlannedExpense, PlanningSummary, SavingsPlan, PlanId, PlanInfo, Position, Profile,
-  Simulation, Summary, TokenPair, Transaction, TransactionPage,
+  Simulation, Summary, AccessToken, Transaction, TransactionPage,
 } from '../types';
 
 export const authApi = {
-  login: (body: { email: string; password: string }) => api.post<TokenPair>('/auth/login', body),
+  login: (body: { email: string; password: string }) => api.post<AccessToken>('/auth/login', body),
   register: (body: Record<string, unknown>) => api.post('/auth/register', body),
-  refresh: (refreshToken: string) => api.post<TokenPair>('/auth/refresh', { refreshToken }),
-  logout: (refreshToken: string) => api.post('/auth/logout', { refreshToken }),
+  logout: () => api.post('/auth/logout'),
 };
 
 export const usersApi = {

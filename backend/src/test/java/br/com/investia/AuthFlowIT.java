@@ -59,7 +59,9 @@ class AuthFlowIT {
         var login = http.postForEntity("/api/v1/auth/login",
                 Map.of("email", email, "password", "senha-segura-123"), Map.class);
         assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(login.getBody()).containsKeys("accessToken", "refreshToken");
+        assertThat(login.getBody()).containsKey("accessToken").doesNotContainKey("refreshToken");
+        assertThat(login.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
+                .contains("HttpOnly", "SameSite=Strict").doesNotContain("Max-Age", "Expires");
 
         String token = (String) login.getBody().get("accessToken");
         var headers = new HttpHeaders();

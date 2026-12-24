@@ -15,7 +15,7 @@ const schema = z.object({
 });
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, notice } = useAuth();
   const [failure, setFailure] = useState<string | null>(null);
   const { register, handleSubmit, formState: { errors, isSubmitting } } =
     useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
@@ -39,6 +39,7 @@ export function LoginPage() {
         <Field label="Senha" error={errors.password?.message}>
           <PasswordInput autoComplete="current-password" {...register('password')} />
         </Field>
+        {notice && !failure && <p role="status" className="panel">{notice}</p>}
         {failure && <p role="alert" className="bg-danger-soft text-danger font-semibold px-3 py-2">{failure}</p>}
         <button className="btn-primary w-[calc(100%-4px)] !min-h-12" disabled={isSubmitting}>{isSubmitting ? 'Entrando…' : 'Entrar'}</button>
       </form>
