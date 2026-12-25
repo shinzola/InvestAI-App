@@ -30,7 +30,7 @@ public class SavingsService {
         return SavingsRules.analyze(
                 planning.list(userId, year, month),
                 summary.monthIncome(),
-                summary.availableToContribute().subtract(summary.pending()),
+                summary.totalBalance(),
                 usualVariable(userId, YearMonth.of(year, month)),
                 LocalDate.now());
     }

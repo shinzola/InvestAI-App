@@ -4,7 +4,7 @@ export interface NavItem {
   to: string;
   label: string;
   icon: IconName;
-  group: 'dia' | 'crescer' | 'apoio';
+  group: 'dia' | 'crescer' | 'acompanhar' | 'apoio';
   advancedOnly?: boolean;
   keywords?: string;
 }
@@ -12,17 +12,19 @@ export interface NavItem {
 export const NAV_GROUPS: { id: NavItem['group']; label: string }[] = [
   { id: 'dia', label: 'Dia a dia' },
   { id: 'crescer', label: 'Fazer crescer' },
+  { id: 'acompanhar', label: 'Acompanhar' },
   { id: 'apoio', label: 'Apoio' },
 ];
 
 export const NAV: NavItem[] = [
-  { to: '/app', label: 'Início', icon: 'house', group: 'dia', keywords: 'vila home painel dashboard' },
+  { to: '/app', label: 'Painel', icon: 'house', group: 'dia', keywords: 'início home dashboard gráficos saldo total consultar filtros' },
   { to: '/app/transactions', label: 'Entradas', icon: 'coin', group: 'dia', keywords: 'receita salário renda' },
   { to: '/app/planning', label: 'Planejamento', icon: 'calendar', group: 'dia', keywords: 'gastos contas despesas calendário orçamento' },
   { to: '/app/goals', label: 'Metas', icon: 'sprout', group: 'crescer', advancedOnly: true, keywords: 'objetivos simulador juros' },
   { to: '/app/portfolio', label: 'Carteira', icon: 'chart', group: 'crescer', advancedOnly: true, keywords: 'ações fii investimentos ativos proventos dividendos' },
+  { to: '/app/village', label: 'Vila e missões', icon: 'trophy', group: 'acompanhar', keywords: 'conquistas nível xp jogo' },
+  { to: '/app/reports', label: 'Relatórios', icon: 'scroll', group: 'acompanhar', keywords: 'csv pdf darf imposto' },
   { to: '/app/chat', label: 'Assistente', icon: 'robot', group: 'apoio', keywords: 'ia chat fatura' },
-  { to: '/app/reports', label: 'Relatórios', icon: 'scroll', group: 'apoio', keywords: 'csv pdf darf imposto' },
   { to: '/app/settings', label: 'Ajustes', icon: 'gear', group: 'apoio', keywords: 'perfil conta banco cartão categoria plano privacidade' },
 ];
 

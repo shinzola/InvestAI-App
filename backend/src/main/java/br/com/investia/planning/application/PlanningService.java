@@ -52,6 +52,18 @@ public class PlanningService {
                 .stream().map(this::toResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<PlannedExpenseResponse> period(UUID userId, LocalDate start, LocalDate end) {
+        if (end.isBefore(start)) {
+            throw new BusinessException("A data final deve ser igual ou posterior à inicial");
+        }
+        if (end.isAfter(start.plusYears(1))) {
+            throw new BusinessException("Consulte no máximo 12 meses por vez");
+        }
+        return planned.findAllByUserIdAndDueDateBetweenOrderByDueDateAsc(userId, start, end)
+                .stream().map(this::toResponse).toList();
+    }
+
     @Transactional
     public List<PlannedExpenseResponse> create(UUID userId, PlannedExpenseRequest req) {
         requireCardWhenCredit(userId, req);
@@ -179,23 +191,54 @@ public class PlanningService {
                 .filter(i -> i.getStatus() == PlannedExpenseStatus.PAID).count();
 
         BigDecimal monthIncome = transactions.income(userId, monthStart, monthEnd);
+        BigDecimal loose = transactions.expense(userId, monthStart, monthEnd);
         // O saldo não zera na virada do mês: o que sobrou dos meses anteriores transita.
         BigDecimal carryOver = carryOver(userId, monthStart);
         BigDecimal accumulatedIncome = carryOver.add(monthIncome);
         // Saldo descontando apenas o que foi confirmado como pago, já com o saldo trazido.
-        BigDecimal afterDebts = accumulatedIncome.subtract(paid);
+        BigDecimal afterDebts = accumulatedIncome.subtract(paid).subtract(loose);
         // As metas saem dessa sobra, não da renda bruta.
         BigDecimal reserved = reservedForGoals(userId, ym);
         BigDecimal available = afterDebts.subtract(reserved);
+        // Conta vencida em outro mês e não paga ainda vai sair do bolso.
+        BigDecimal overdue = planned.sumPendingBefore(userId, monthStart);
+        BigDecimal totalBalance = available.subtract(pending).subtract(overdue);
 
         return new PlanningSummary(fixed, variable, creditCard, total, paid, pending,
                 items.size(), paidCount, monthIncome, carryOver, accumulatedIncome,
-                afterDebts, reserved, available);
+                afterDebts, reserved, available, loose, overdue, totalBalance);
+    }
+
+    /** Série mensal terminando no mês informado; o último ponto é igual ao saldo total do resumo. */
+    @Transactional(readOnly = true)
+    public List<MonthPoint> monthly(UUID userId, int year, int month, int months) {
+        if (months < 1 || months > 12) {
+            throw new BusinessException("Escolha de 1 a 12 meses");
+        }
+        YearMonth last = YearMonth.of(year, month);
+        YearMonth first = last.minusMonths(months - 1L);
+        Map<YearMonth, BigDecimal> plannedByMonth = new HashMap<>();
+        for (PlannedExpense e : planned.findAllByUserIdAndDueDateBetweenOrderByDueDateAsc(
+                userId, first.atDay(1), last.atEndOfMonth())) {
+            plannedByMonth.merge(YearMonth.from(e.getDueDate()), e.getAmount().value(), BigDecimal::add);
+        }
+        BigDecimal balance = carryOver(userId, first.atDay(1))
+                .subtract(planned.sumPendingBefore(userId, first.atDay(1)));
+        List<MonthPoint> points = new ArrayList<>(months);
+        for (YearMonth ym = first; !ym.isAfter(last); ym = ym.plusMonths(1)) {
+            BigDecimal income = transactions.income(userId, ym.atDay(1), ym.atEndOfMonth());
+            BigDecimal expense = plannedByMonth.getOrDefault(ym, BigDecimal.ZERO)
+                    .add(transactions.expense(userId, ym.atDay(1), ym.atEndOfMonth()));
+            balance = balance.add(income).subtract(expense);
+            points.add(new MonthPoint(ym.getYear(), ym.getMonthValue(), income, expense,
+                    balance.subtract(reservedForGoals(userId, ym))));
+        }
+        return points;
     }
 
     /**
      * Saldo trazido dos meses anteriores: tudo que entrou antes do mês menos
-     * tudo que foi planejado antes dele. Assim o valor registrado uma vez
+     * tudo que foi pago ou gasto antes dele. Assim o valor registrado uma vez
      * continua valendo nos meses seguintes, sem precisar relançar.
      */
     private BigDecimal carryOver(UUID userId, LocalDate monthStart) {
@@ -204,7 +247,8 @@ public class PlanningService {
         }
         BigDecimal previousIncome = transactions.income(userId, EPOCH, monthStart.minusDays(1));
         BigDecimal previousPlanned = planned.sumAmountBefore(userId, monthStart);
-        return previousIncome.subtract(previousPlanned);
+        BigDecimal previousLoose = transactions.expense(userId, EPOCH, monthStart.minusDays(1));
+        return previousIncome.subtract(previousPlanned).subtract(previousLoose);
     }
 
     /**
@@ -213,6 +257,9 @@ public class PlanningService {
      * planejamento como gasto quitado e não pode ser contado duas vezes.
      */
     private BigDecimal reservedForGoals(UUID userId, YearMonth ym) {
+        if (ym.isBefore(YearMonth.now())) {
+            return BigDecimal.ZERO; // mês encerrado: vale só o que foi aportado de fato
+        }
         List<Goal> active = goals.findAllByUserIdOrderByCreatedAtDesc(userId).stream()
                 .filter(g -> g.getStatus() == Goal.GoalStatus.ACTIVE)
                 .toList();

@@ -1,7 +1,7 @@
 import { api } from './api';
 import type {
   Account, AllocationReport, Asset, Breakdown, Category, CreditCard, Darf, Dividend, EarningsSummary, Goal,
-  HealthScore, Insight, PlannedExpense, PlanningSummary, SavingsPlan, PlanId, PlanInfo, Position, Profile,
+  HealthScore, Insight, MonthPoint, PlannedExpense, PlanningSummary, SavingsPlan, PlanId, PlanInfo, Position, Profile,
   Simulation, Summary, AccessToken, Transaction, TransactionPage,
 } from '../types';
 
@@ -53,6 +53,10 @@ export const planningApi = {
     api.get<PlannedExpense[]>('/planning', { params: { year, month } }),
   summary: (year: number, month: number) =>
     api.get<PlanningSummary>('/planning/summary', { params: { year, month } }),
+  period: (start: string, end: string) =>
+    api.get<PlannedExpense[]>('/planning/period', { params: { start, end } }),
+  monthly: (year: number, month: number, months: number) =>
+    api.get<MonthPoint[]>('/planning/monthly', { params: { year, month, months } }),
   savings: (year: number, month: number) =>
     api.get<SavingsPlan>('/planning/savings', { params: { year, month } }),
   create: (body: Record<string, unknown>) => api.post<PlannedExpense[]>('/planning', body),

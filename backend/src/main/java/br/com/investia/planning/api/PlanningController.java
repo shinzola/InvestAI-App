@@ -9,10 +9,12 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,10 +34,25 @@ public class PlanningController {
         return planning.list(SecurityUtils.currentUserId(), year, month);
     }
 
-    @Operation(summary = "Totais do mês e quanto sobra para aportar")
+    @Operation(summary = "Totais do mês e saldo total após todo o planejamento")
     @GetMapping("/summary")
     public PlanningSummary summary(@RequestParam int year, @RequestParam int month) {
         return planning.summary(SecurityUtils.currentUserId(), year, month);
+    }
+
+    @Operation(summary = "Gastos planejados entre duas datas (até 12 meses)")
+    @GetMapping("/period")
+    public List<PlannedExpenseResponse> period(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+        return planning.period(SecurityUtils.currentUserId(), start, end);
+    }
+
+    @Operation(summary = "Entradas, gastos e saldo total dos últimos meses, terminando no mês informado")
+    @GetMapping("/monthly")
+    public List<MonthPoint> monthly(@RequestParam int year, @RequestParam int month,
+                                    @RequestParam(defaultValue = "6") int months) {
+        return planning.monthly(SecurityUtils.currentUserId(), year, month, months);
     }
 
     @Operation(summary = "Dicas de economia calculadas sobre o planejamento do mês")

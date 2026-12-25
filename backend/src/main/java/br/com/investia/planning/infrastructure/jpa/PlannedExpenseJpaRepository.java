@@ -23,6 +23,14 @@ public interface PlannedExpenseJpaRepository extends JpaRepository<PlannedExpens
             """, nativeQuery = true)
     BigDecimal sumAmountBefore(@Param("userId") UUID userId, @Param("before") LocalDate before);
 
+    /** Gastos de antes de uma data que continuam sem pagamento. */
+    @Query(value = """
+            SELECT COALESCE(SUM(e.amount), 0)
+            FROM planned_expenses e
+            WHERE e.user_id = :userId AND e.due_date < :before AND e.status <> 'PAID'
+            """, nativeQuery = true)
+    BigDecimal sumPendingBefore(@Param("userId") UUID userId, @Param("before") LocalDate before);
+
     /** Remove os gastos de planejamento gerados pelos aportes de uma meta. */
     void deleteAllByUserIdAndGoalId(UUID userId, UUID goalId);
 }

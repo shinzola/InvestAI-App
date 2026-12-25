@@ -3,18 +3,20 @@ import { brl } from './ui/Form';
 
 /**
  * Para onde vai o dinheiro do mês: saldo anterior + entradas, dividido entre
- * pago, a pagar, reservado para metas e livre.
+ * pago, a pagar, reservado para metas e o saldo total.
  */
 export function MonthFlow({ summary, showGoals = true }: { summary: PlanningSummary; showGoals?: boolean }) {
   const base = summary.accumulatedIncome;
-  const free = summary.availableToContribute - summary.pending;
+  const free = summary.totalBalance;
   const parts = [
     { id: 'paid', label: 'Já pago', value: summary.paid, color: 'var(--c6)' },
+    ...(summary.looseExpenses > 0 ? [{ id: 'loose', label: 'Gastos avulsos', value: summary.looseExpenses, color: 'var(--c5)' }] : []),
     { id: 'pending', label: 'A pagar', value: summary.pending, color: 'var(--c2)' },
+    ...(summary.overdue > 0 ? [{ id: 'overdue', label: 'Em aberto de antes', value: summary.overdue, color: 'var(--c4)' }] : []),
     ...(showGoals || summary.reservedForGoals > 0
       ? [{ id: 'goals', label: 'Para metas', value: summary.reservedForGoals, color: 'var(--c3)' }]
       : []),
-    { id: 'free', label: 'Livre', value: Math.max(0, free), color: 'var(--coin)' },
+    { id: 'free', label: 'Saldo total', value: free, color: 'var(--coin)' },
   ];
   const visible = parts.filter((p) => p.value > 0);
 
@@ -46,7 +48,7 @@ export function MonthFlow({ summary, showGoals = true }: { summary: PlanningSumm
             <dt className="flex items-center gap-2 text-sm text-muted">
               <span className="h-3 w-3 shrink-0" style={{ background: p.color }} aria-hidden />{p.label}
             </dt>
-            <dd className="num font-semibold">{brl(p.value)}</dd>
+            <dd className={`num font-semibold ${p.value < 0 ? 'text-danger' : ''}`}>{brl(p.value)}</dd>
           </div>
         ))}
       </dl>

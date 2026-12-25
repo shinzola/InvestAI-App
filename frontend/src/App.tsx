@@ -11,6 +11,7 @@ const AccessibilityPage = lazy(() => import('./pages/LegalPage').then((m) => ({ 
 const TermsPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.TermsPage })));
 // Páginas carregadas sob demanda: reduz o bundle inicial
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const VillagePage = lazy(() => import('./pages/VillagePage').then((m) => ({ default: m.VillagePage })));
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage').then((m) => ({ default: m.TransactionsPage })));
 const PlanningPage = lazy(() => import('./pages/PlanningPage').then((m) => ({ default: m.PlanningPage })));
 const PortfolioPage = lazy(() => import('./pages/PortfolioPage').then((m) => ({ default: m.PortfolioPage })));
@@ -51,6 +52,7 @@ export default function App() {
       <Route path="/acessibilidade" element={<Suspense fallback={<PageFallback />}><AccessibilityPage /></Suspense>} />
       <Route path="/app" element={<Protected><AppShell /></Protected>}>
         <Route index element={<Suspense fallback={<PageFallback />}><DashboardPage /></Suspense>} />
+        <Route path="village" element={<Suspense fallback={<PageFallback />}><VillagePage /></Suspense>} />
         <Route path="chat" element={<Suspense fallback={<PageFallback />}><ChatPage /></Suspense>} />
         <Route path="transactions" element={<Suspense fallback={<PageFallback />}><TransactionsPage /></Suspense>} />
         <Route path="planning" element={<Suspense fallback={<PageFallback />}><PlanningPage /></Suspense>} />

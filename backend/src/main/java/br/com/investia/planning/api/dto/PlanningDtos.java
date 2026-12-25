@@ -53,13 +53,23 @@ public final class PlanningDtos {
                               BigDecimal yearSaving) {
     }
 
-    /** Totais do mês e quanto sobra para aportar. */
+    /**
+     * Totais do mês. totalBalance é o saldo depois de todo o planejamento:
+     * saldo anterior + entradas - gastos planejados (pagos ou não) - gastos avulsos
+     * - contas em aberto de meses anteriores - o que falta reservar para as metas.
+     */
     public record PlanningSummary(
             BigDecimal totalFixed, BigDecimal totalVariable, BigDecimal totalCreditCard,
             BigDecimal total, BigDecimal paid, BigDecimal pending,
             int count, int paidCount,
             BigDecimal monthIncome, BigDecimal carryOver, BigDecimal accumulatedIncome,
             BigDecimal afterDebts, BigDecimal reservedForGoals,
-            BigDecimal availableToContribute) {
+            BigDecimal availableToContribute,
+            BigDecimal looseExpenses, BigDecimal overdue, BigDecimal totalBalance) {
+    }
+
+    /** Um mês da evolução; expense soma gastos planejados e avulsos. */
+    public record MonthPoint(int year, int month, BigDecimal income, BigDecimal expense,
+                             BigDecimal totalBalance) {
     }
 }

@@ -90,7 +90,7 @@ export function TransactionsPage() {
         items={[
           { label: 'Entrou neste mês', value: brl(planning.data?.monthIncome ?? 0) },
           { label: 'Gastos planejados', value: brl(planning.data?.total ?? 0) },
-          { label: 'Sobra para aportar', value: brl(planning.data?.availableToContribute ?? 0), hint: 'Depois do que já foi pago e reservado' },
+          { label: 'Saldo total', value: brl(planning.data?.totalBalance ?? 0), hint: 'Depois de todo o planejamento do mês', tone: (planning.data?.totalBalance ?? 0) < 0 ? 'negative' : undefined },
         ]}
       />
 

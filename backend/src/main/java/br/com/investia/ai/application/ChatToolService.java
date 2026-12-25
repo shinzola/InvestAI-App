@@ -174,7 +174,7 @@ public class ChatToolService {
                 .append('\n')
                 .append("  planejado ").append(brl(plan.total()))
                 .append(" | pago ").append(brl(plan.paid()))
-                .append(" | sobra para aportar ").append(brl(plan.availableToContribute()))
+                .append(" | saldo total após todo o planejamento ").append(brl(plan.totalBalance()))
                 .append('\n');
 
         List<GoalResponse> gs = goals.list(userId);
@@ -340,11 +340,11 @@ public class ChatToolService {
         data.put("expense", expense);
         data.put("balance", net);
         data.put("plannedTotal", plan.total());
-        data.put("availableToContribute", plan.availableToContribute());
+        data.put("totalBalance", plan.totalBalance());
         return new ToolResult("summary",
-                "Neste mês: entradas %s, despesas %s, saldo %s. Planejado %s, sobra para aportar %s."
-                        .formatted(brl(income), brl(expense), brl(net),
-                                brl(plan.total()), brl(plan.availableToContribute())), data);
+                "Neste mês: entradas %s, gastos avulsos %s, gastos planejados %s. Saldo total, depois de todo o planejamento: %s."
+                        .formatted(brl(income), brl(expense),
+                                brl(plan.total()), brl(plan.totalBalance())), data);
     }
 
     private ToolResult listAccounts(UUID userId) {

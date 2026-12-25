@@ -13,7 +13,7 @@ const SUGGESTIONS = [
   'Recebi 3.200 de salário',
   'Planeje 120 de internet para 10/12',
   'Como posso economizar este mês?',
-  'Quanto sobrou para aportar?',
+  'Qual é o meu saldo total?',
   'Aportar 300 na reserva de emergência',
 ];
 

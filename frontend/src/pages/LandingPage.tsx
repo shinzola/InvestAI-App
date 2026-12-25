@@ -16,7 +16,7 @@ import type { IconName } from '../lib/pixel/icons';
 /* ------------------------------------------------------------------ */
 
 const FEATURES: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'calendar', title: 'Planejamento do mês', text: 'Gastos fixos e individuais num calendário. Marque o que já pagou e veja a sobra para aportar.' },
+  { icon: 'calendar', title: 'Planejamento do mês', text: 'Gastos fixos e individuais num calendário. Marque o que já pagou e veja o saldo total do mês.' },
   { icon: 'chest', title: 'Cartão sem susto', text: 'Fechamento e vencimento da fatura, limite consumido e liberado automaticamente ao quitar.' },
   { icon: 'sprout', title: 'Metas que conversam com o plano', text: 'O aporte na reserva entra no planejamento como gasto. O dinheiro não some do cálculo.' },
   { icon: 'robot', title: 'Assistente de verdade', text: 'Peça em português: ele registra, planeja e aporta. No Pro, também lê a fatura que você anexar.' },
@@ -177,7 +177,7 @@ export function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 pt-16 flex flex-wrap items-end justify-between gap-x-10 gap-y-8">
           <div className="pb-16">
             <h2 className="display text-4xl md:text-6xl text-white max-w-xl">Plante hoje, colha no fim do mês</h2>
-            <p className="mt-4 text-lg max-w-[48ch]">Crie a conta em menos de um minuto e veja quanto sobra para aportar.</p>
+            <p className="mt-4 text-lg max-w-[48ch]">Crie a conta em menos de um minuto e veja o saldo total do mês.</p>
             <Link to="/register" className="btn-primary mt-7 !px-6 !min-h-12 text-lg">Criar conta grátis <ArrowRight aria-hidden /></Link>
           </div>
           <div className="flex items-end" aria-hidden>

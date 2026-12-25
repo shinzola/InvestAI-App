@@ -343,6 +343,20 @@ export interface PlanningSummary {
   afterDebts: number;
   reservedForGoals: number;
   availableToContribute: number;
+  /** Gastos lançados fora do planejamento (pelo assistente, por exemplo). */
+  looseExpenses: number;
+  /** Contas de meses anteriores ainda sem pagamento. */
+  overdue: number;
+  /** Saldo depois de todo o planejamento do mês. */
+  totalBalance: number;
+}
+
+export interface MonthPoint {
+  year: number;
+  month: number;
+  income: number;
+  expense: number;
+  totalBalance: number;
 }
 
 export interface CreditCard {

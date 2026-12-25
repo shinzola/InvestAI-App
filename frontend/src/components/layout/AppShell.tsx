@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Logout, Menu, Moon, Plus, Sun } from 'pixelarticons/react';
+import { useQuery } from '@tanstack/react-query';
 import { clsx } from 'clsx';
+import { planningApi } from '../../services/endpoints';
+import { currentMonth } from '../../lib/month';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -11,7 +14,7 @@ import { usePlan } from '../../hooks/usePlan';
 import { AssistantProvider, useAssistant } from '../assistant/AssistantContext';
 import { Icon } from '../pixel/Sprite';
 import { useToast } from '../ui/Toast';
-import { useDialog } from '../ui/Form';
+import { brl, useDialog } from '../ui/Form';
 import { IdleGuard } from './IdleGuard';
 import { TermsNotice } from './TermsNotice';
 import { NAV, NAV_GROUPS, type NavItem } from './nav';
@@ -73,6 +76,7 @@ function Shell() {
           <Icon name="logo" size={32} />
           <span className="display text-2xl text-white">InvestIA</span>
         </Link>
+        <RailBalance />
         <nav aria-label="Principal" className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
           <NavGroups nav={nav} />
         </nav>
@@ -92,7 +96,7 @@ function Shell() {
           className="sticky top-0 z-30 bg-card border-b-2 border-line flex items-center gap-2 px-3 md:px-6"
           style={{ height: 'var(--header-h)' }}
         >
-          <Link to="/app" className="md:hidden shrink-0" aria-label="InvestIA, ir para o início"><Icon name="logo" size={32} /></Link>
+          <Link to="/app" className="md:hidden shrink-0" aria-label="InvestIA, ir para o painel"><Icon name="logo" size={32} /></Link>
           <LevelHud />
           <div className="flex-1" />
           <button
@@ -148,6 +152,21 @@ function Shell() {
   );
 }
 
+/** Saldo do mês corrente, depois de todo o planejamento, à vista em qualquer página. */
+function RailBalance() {
+  const { year, month } = currentMonth();
+  const { data } = useQuery({
+    queryKey: ['planning-summary', year, month],
+    queryFn: () => planningApi.summary(year, month).then((r) => r.data),
+  });
+  return (
+    <Link to="/app" className="mx-3 mb-2 px-3 py-2 block hover:brightness-125" style={{ background: 'var(--rail-2)' }} title="Depois de todo o planejamento do mês">
+      <span className="block text-sm">Saldo total</span>
+      <span className="figure text-2xl text-white">{data ? brl(data.totalBalance) : '…'}</span>
+    </Link>
+  );
+}
+
 function NavGroups({ nav }: { nav: NavItem[] }) {
   return (
     <>
@@ -199,7 +218,8 @@ function LevelHud() {
 
   const filled = Math.round(level.progressPct / 10);
   return (
-    <div
+    <Link
+      to="/app/village"
       className="flex items-center gap-3 min-w-0"
       title={`${xp} XP no total. Faltam ${level.xpForNext - level.xpIntoLevel} XP para o nível ${level.level + 1}.`}
     >
@@ -220,6 +240,6 @@ function LevelHud() {
           <Icon name="flame" size={24} /> {streak}<span className="sr-only"> dias de sequência</span>
         </span>
       )}
-    </div>
+    </Link>
   );
 }
